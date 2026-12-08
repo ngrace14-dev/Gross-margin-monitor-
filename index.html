@@ -47,6 +47,82 @@
 </head>
 <body class="min-h-screen flex flex-col">
 
+    <!-- ENGINE IGNITION GATE -->
+    <div id="engineGateOverlay" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="relative max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg border border-emerald-400/30 flex-shrink-0">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <span class="text-[11px] font-extrabold uppercase tracking-widest text-amber-400">MINI MART OPS</span>
+                        <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight leading-snug">Margin Engine Ignition</h1>
+                    </div>
+                </div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex-shrink-0">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>STANDBY
+                </span>
+            </div>
+
+            <div class="rounded-2xl bg-slate-950/70 border border-slate-800 p-4 space-y-1.5">
+                <p class="text-sm font-semibold text-slate-100">Inject your Gemini API Key to unlock the tool</p>
+                <p class="text-xs text-slate-400 leading-relaxed">
+                    The catalog, PDF extractor, and live retailer price intelligence remain locked until you paste your API key and turn on the engine.
+                </p>
+            </div>
+
+            <form id="engineIgnitionForm" class="space-y-4">
+                <div>
+                    <label for="engineApiKeyInput" class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">Gemini API Key</label>
+                    <div class="flex gap-2">
+                        <input type="password" id="engineApiKeyInput" autocomplete="off" spellcheck="false"
+                            placeholder="Paste your API key (AIzaSy...)"
+                            class="flex-1 bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-3 text-sm font-mono text-white placeholder-slate-500 focus:outline-none transition">
+                        <button type="button" id="toggleEngineKeyVisBtn"
+                            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700 transition cursor-pointer">
+                            Show
+                        </button>
+                    </div>
+                </div>
+
+                <label class="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+                    <input type="checkbox" id="rememberEngineKeyCheckbox" checked
+                        class="w-4 h-4 rounded border-slate-600 bg-slate-950 text-emerald-500 focus:ring-0">
+                    <span>Remember API key in this browser</span>
+                </label>
+
+                <div id="engineGateStatus" class="hidden rounded-xl p-3 text-xs font-medium border"></div>
+
+                <button type="submit" id="turnOnEngineBtn"
+                    class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.99] disabled:opacity-60 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-emerald-500/20 inline-flex items-center justify-center gap-2.5 transition cursor-pointer">
+                    <svg id="engineStartSpinner" class="hidden animate-spin w-5 h-5 text-slate-950" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <svg id="engineStartIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+                    </svg>
+                    <span id="turnOnEngineBtnText">Turn On Engine</span>
+                </button>
+
+                <button type="button" id="engineOfflineBypassBtn"
+                    class="hidden w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition cursor-pointer">
+                    Start Engine Anyway (Skip Online Check)
+                </button>
+            </form>
+
+            <p class="text-[11px] text-center text-slate-500">
+                Your API key stays locally in your browser and is injected directly into Gemini API calls.
+            </p>
+        </div>
+    </div>
+
+    <!-- Main Application Shell (Hidden & inert until Engine is turned ON) -->
+    <div id="appShell" class="hidden flex-1 flex flex-col" inert aria-hidden="true">
+
     <!-- Full-Window Drag-and-Drop PDF Overlay -->
     <div id="globalPdfDropOverlay" class="fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-6 pointer-events-none">
         <div class="max-w-lg w-full rounded-3xl border-2 border-dashed border-emerald-400 bg-slate-900/95 p-10 text-center shadow-2xl space-y-3">
@@ -114,6 +190,14 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
                     </svg>
                     <span>Add SKU</span>
+                </button>
+
+                <!-- Engine Status / Lock Button -->
+                <button id="turnOffEngineBtn" type="button" title="Turn off engine and return to API Key lock screen"
+                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-rose-500/20 border border-emerald-500/40 hover:border-rose-400/50 text-emerald-300 hover:text-rose-200 font-bold text-xs transition cursor-pointer group">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 group-hover:bg-rose-400 animate-pulse"></span>
+                    <span class="group-hover:hidden">Engine ON</span>
+                    <span class="hidden group-hover:inline">Turn Off</span>
                 </button>
             </div>
         </div>
@@ -802,6 +886,8 @@
         </div>
     </div>
 
+    </div> <!-- /#appShell -->
+
     <!-- Toast Notification Banner -->
     <div id="toastBanner" class="fixed bottom-5 right-5 z-50 max-w-sm pointer-events-none opacity-0 translate-y-3 transition-all duration-300">
         <div id="toastInner" class="rounded-xl bg-[#0F172A] text-white px-4 py-3 shadow-2xl border border-slate-700 flex items-center gap-3 text-sm font-medium">
@@ -845,6 +931,8 @@
             let activeSlipItemId = null;
             let slipAttachedPhoto = null;
             let stagedRows = [];
+            let isEngineOn = false;
+            let rememberEngineKey = true;
 
             function loadState() {
                 try {
@@ -869,7 +957,10 @@
             }
 
             function saveConfig() {
-                try { localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config)); } catch (e) {}
+                try {
+                    const toSave = rememberEngineKey ? config : { ...config, apiKey: '' };
+                    localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(toSave));
+                } catch (e) {}
             }
 
             function saveFloors() {
@@ -1646,6 +1737,7 @@ Return ONLY a valid JSON array with no markdown fences:
             let dragCounter = 0;
 
             window.addEventListener('dragenter', (e) => {
+                if (!isEngineOn) return;
                 if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
                     dragCounter++;
                     globalOverlay.classList.remove('hidden');
@@ -1654,6 +1746,7 @@ Return ONLY a valid JSON array with no markdown fences:
             });
 
             window.addEventListener('dragleave', () => {
+                if (!isEngineOn) return;
                 dragCounter = Math.max(0, dragCounter - 1);
                 if (dragCounter === 0) {
                     globalOverlay.classList.add('hidden');
@@ -1665,6 +1758,7 @@ Return ONLY a valid JSON array with no markdown fences:
 
             window.addEventListener('drop', async (e) => {
                 e.preventDefault();
+                if (!isEngineOn) return;
                 dragCounter = 0;
                 globalOverlay.classList.add('hidden');
                 globalOverlay.classList.remove('flex');
@@ -2425,6 +2519,13 @@ Return ONLY valid JSON with no markdown fences:
                 document.getElementById('quickOffsetInput').value = config.defaultOffset;
                 document.getElementById('headerZipBadge').textContent = `ZIP: ${config.zipCode}`;
                 saveConfig();
+
+                if (!config.apiKey) {
+                    lockEngine();
+                    setEngineGateStatus('API key cleared. Paste a Gemini API key to turn the engine back on.', 'info');
+                    return;
+                }
+
                 const badge = document.getElementById('settingsSavedBadge');
                 badge.classList.remove('hidden');
                 setTimeout(() => badge.classList.add('hidden'), 2500);
@@ -2432,9 +2533,148 @@ Return ONLY valid JSON with no markdown fences:
                 showToast('Configuration saved.', 'success');
             });
 
-            // Boot Application (Starts completely empty)
+            // =========================================================================
+            // 10. ENGINE IGNITION GATE (API KEY INJECTION BEFORE ACCESSING TOOL)
+            // =========================================================================
+            function setEngineGateStatus(message, tone = 'error') {
+                const box = document.getElementById('engineGateStatus');
+                if (!message) {
+                    box.classList.add('hidden');
+                    box.textContent = '';
+                    return;
+                }
+                const styles = {
+                    error: 'rounded-xl p-3 text-xs font-medium border bg-rose-950/80 border-rose-500/40 text-rose-200',
+                    info: 'rounded-xl p-3 text-xs font-medium border bg-blue-950/80 border-blue-500/40 text-blue-200',
+                    success: 'rounded-xl p-3 text-xs font-medium border bg-emerald-950/80 border-emerald-500/40 text-emerald-200'
+                };
+                box.className = styles[tone] || styles.error;
+                box.textContent = message;
+            }
+
+            function unlockEngine(apiKey, shouldRemember) {
+                rememberEngineKey = Boolean(shouldRemember);
+                config.apiKey = apiKey.trim();
+                document.getElementById('geminiApiKeyInput').value = config.apiKey;
+                saveConfig();
+
+                isEngineOn = true;
+                document.getElementById('engineGateOverlay').classList.add('hidden');
+                const shell = document.getElementById('appShell');
+                shell.classList.remove('hidden');
+                shell.removeAttribute('inert');
+                shell.removeAttribute('aria-hidden');
+                renderDashboard();
+            }
+
+            function lockEngine() {
+                isEngineOn = false;
+                ['bulkImportModal', 'itemModal', 'slipModal', 'confirmClearModal'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) {
+                        el.classList.add('hidden');
+                        el.classList.remove('flex');
+                    }
+                });
+
+                const shell = document.getElementById('appShell');
+                shell.classList.add('hidden');
+                shell.setAttribute('inert', '');
+                shell.setAttribute('aria-hidden', 'true');
+
+                const gateInput = document.getElementById('engineApiKeyInput');
+                gateInput.type = 'password';
+                document.getElementById('toggleEngineKeyVisBtn').textContent = 'Show';
+                gateInput.value = config.apiKey || '';
+                document.getElementById('engineOfflineBypassBtn').classList.add('hidden');
+                setEngineGateStatus(null);
+                document.getElementById('engineGateOverlay').classList.remove('hidden');
+            }
+
+            document.getElementById('toggleEngineKeyVisBtn').addEventListener('click', (e) => {
+                const inp = document.getElementById('engineApiKeyInput');
+                const isPass = inp.type === 'password';
+                inp.type = isPass ? 'text' : 'password';
+                e.target.textContent = isPass ? 'Hide' : 'Show';
+            });
+
+            document.getElementById('turnOffEngineBtn').addEventListener('click', () => {
+                lockEngine();
+                showToast('Engine turned OFF.', 'info');
+            });
+
+            document.getElementById('engineOfflineBypassBtn').addEventListener('click', () => {
+                const key = document.getElementById('engineApiKeyInput').value.trim();
+                if (!key) {
+                    setEngineGateStatus('Please paste your Gemini API key first.', 'error');
+                    return;
+                }
+                const remember = document.getElementById('rememberEngineKeyCheckbox').checked;
+                unlockEngine(key, remember);
+                showToast('Engine turned ON (API key injected).', 'success');
+            });
+
+            document.getElementById('engineIgnitionForm').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const input = document.getElementById('engineApiKeyInput');
+                const key = input.value.trim();
+                const remember = document.getElementById('rememberEngineKeyCheckbox').checked;
+                const bypassBtn = document.getElementById('engineOfflineBypassBtn');
+
+                if (!key) {
+                    setEngineGateStatus('Please paste your Gemini API key before turning on the engine.', 'error');
+                    input.focus();
+                    return;
+                }
+
+                const btn = document.getElementById('turnOnEngineBtn');
+                const btnText = document.getElementById('turnOnEngineBtnText');
+                const spinner = document.getElementById('engineStartSpinner');
+                const icon = document.getElementById('engineStartIcon');
+
+                btn.disabled = true;
+                spinner.classList.remove('hidden');
+                icon.classList.add('hidden');
+                btnText.textContent = 'Igniting Engine...';
+                bypassBtn.classList.add('hidden');
+                setEngineGateStatus('Verifying Gemini API key...', 'info');
+
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 10000);
+                    const verifyUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}?key=${encodeURIComponent(key)}`;
+                    const res = await fetch(verifyUrl, { method: 'GET', signal: controller.signal });
+                    clearTimeout(timer);
+
+                    if (res.ok) {
+                        setEngineGateStatus(null);
+                        unlockEngine(key, remember);
+                        showToast('Engine turned ON — Gemini API key verified & injected.', 'success');
+                    } else if (res.status === 400 || res.status === 401 || res.status === 403) {
+                        const errData = await res.json().catch(() => ({}));
+                        const detail = errData.error?.message || `HTTP ${res.status}`;
+                        setEngineGateStatus(`API key rejected: ${detail}`, 'error');
+                        input.focus();
+                    } else {
+                        setEngineGateStatus(`Verification returned HTTP ${res.status}. You can retry or start anyway.`, 'info');
+                        bypassBtn.classList.remove('hidden');
+                    }
+                } catch (err) {
+                    const detail = err.name === 'AbortError' ? 'Request timed out' : 'Network unreachable';
+                    setEngineGateStatus(`Could not reach Gemini API (${detail}). You can retry or start offline with your pasted key.`, 'info');
+                    bypassBtn.classList.remove('hidden');
+                } finally {
+                    btn.disabled = false;
+                    spinner.classList.add('hidden');
+                    icon.classList.remove('hidden');
+                    btnText.textContent = 'Turn On Engine';
+                }
+            });
+
+            // Boot Application (Starts locked at Engine Ignition Gate)
             loadState();
             document.getElementById('geminiApiKeyInput').value = config.apiKey || '';
+            document.getElementById('engineApiKeyInput').value = config.apiKey || '';
             document.getElementById('storeZipInput').value = config.zipCode || '96001';
             document.getElementById('geminiModelSelect').value = config.model || 'gemini-2.5-flash';
             document.getElementById('defaultOffsetInput').value = config.defaultOffset ?? 0.04;
@@ -2444,6 +2684,9 @@ Return ONLY valid JSON with no markdown fences:
 
             renderFloorsTab();
             renderDashboard();
+            if (!config.apiKey) {
+                document.getElementById('engineApiKeyInput').focus();
+            }
         })();
     </script>
 </body>
