@@ -68,7 +68,10 @@
             </div>
 
             <div class="rounded-2xl bg-slate-950/70 border border-slate-800 p-4 space-y-1.5">
-                <p class="text-sm font-semibold text-slate-100">Inject your Gemini API Key to unlock the tool</p>
+                <div class="flex items-center justify-between gap-2">
+                    <p class="text-sm font-semibold text-slate-100">Inject your Gemini API Key to unlock the tool</p>
+                    <span id="engineModelBadge" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">gemini-4-hydrogen</span>
+                </div>
                 <p class="text-xs text-slate-400 leading-relaxed">
                     The catalog, PDF extractor, and live retailer price intelligence remain locked until you paste your API key and turn on the engine.
                 </p>
@@ -470,7 +473,8 @@
                             </label>
                             <select id="geminiModelSelect"
                                 class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none">
-                                <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended)</option>
+                                <option value="gemini-4-hydrogen">gemini-4-hydrogen (Recommended)</option>
+                                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
                                 <option value="gemini-2.5-pro">gemini-2.5-pro</option>
                             </select>
                         </div>
@@ -917,7 +921,8 @@
             let config = {
                 apiKey: '',
                 zipCode: '96001',
-                model: 'gemini-2.5-flash',
+                model: 'gemini-4-hydrogen',
+                h4DefaultApplied: false,
                 defaultOffset: 0.04,
                 defaultMinMargin: 35,
                 requesterName: '',
@@ -938,6 +943,10 @@
                 try {
                     const savedCfg = localStorage.getItem(STORAGE_KEY_CONFIG);
                     if (savedCfg) config = { ...config, ...JSON.parse(savedCfg) };
+                    if (!config.h4DefaultApplied) {
+                        config.model = 'gemini-4-hydrogen';
+                        config.h4DefaultApplied = true;
+                    }
 
                     const savedFloors = localStorage.getItem(STORAGE_KEY_FLOORS);
                     if (savedFloors) categoryFloors = { ...categoryFloors, ...JSON.parse(savedFloors) };
@@ -2518,6 +2527,7 @@ Return ONLY valid JSON with no markdown fences:
 
                 document.getElementById('quickOffsetInput').value = config.defaultOffset;
                 document.getElementById('headerZipBadge').textContent = `ZIP: ${config.zipCode}`;
+                document.getElementById('engineModelBadge').textContent = config.model;
                 saveConfig();
 
                 if (!config.apiKey) {
@@ -2676,7 +2686,8 @@ Return ONLY valid JSON with no markdown fences:
             document.getElementById('geminiApiKeyInput').value = config.apiKey || '';
             document.getElementById('engineApiKeyInput').value = config.apiKey || '';
             document.getElementById('storeZipInput').value = config.zipCode || '96001';
-            document.getElementById('geminiModelSelect').value = config.model || 'gemini-2.5-flash';
+            document.getElementById('geminiModelSelect').value = config.model || 'gemini-4-hydrogen';
+            document.getElementById('engineModelBadge').textContent = config.model || 'gemini-4-hydrogen';
             document.getElementById('defaultOffsetInput').value = config.defaultOffset ?? 0.04;
             document.getElementById('quickOffsetInput').value = config.defaultOffset ?? 0.04;
             document.getElementById('defaultMinMarginInput').value = config.defaultMinMargin ?? 35;
