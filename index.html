@@ -1,0 +1,2450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Mart — Competitive Price Intelligence & Margin Engine</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- jsPDF for Price Change Request PDF Generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- PDF.js for Drag-and-Drop Multi-Page PDF Extraction -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F8FAFC;
+            color: #0F172A;
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #F1F5F9; }
+        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+        .card-surface {
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Full-Window Drag-and-Drop PDF Overlay -->
+    <div id="globalPdfDropOverlay" class="fixed inset-0 z-[70] bg-slate-950/85 backdrop-blur-sm hidden items-center justify-center p-6 pointer-events-none">
+        <div class="max-w-lg w-full rounded-3xl border-2 border-dashed border-emerald-400 bg-slate-900/95 p-10 text-center shadow-2xl space-y-3">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+            </div>
+            <h2 class="text-2xl font-extrabold text-white tracking-tight">Drop Inventory or Invoice PDF</h2>
+            <p class="text-sm text-slate-300">
+                Extracts only the actual items, UPCs, unit/case costs, and retail prices present in your PDF. Missing fields stay blank (—).
+            </p>
+        </div>
+    </div>
+
+    <!-- Top Dark Navy Header -->
+    <header class="sticky top-0 z-30 bg-[#0F172A] text-white border-b border-slate-800 px-4 sm:px-6 py-3.5 shadow-md">
+        <div class="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg border border-emerald-400/30 flex-shrink-0">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-widest text-amber-400">MINI MART OPS</span>
+                        <span class="text-slate-500">•</span>
+                        <span id="headerZipBadge" class="text-xs font-mono text-slate-300 bg-slate-800 px-2 py-0.5 rounded-md border border-slate-700">ZIP: 96001</span>
+                    </div>
+                    <h1 class="text-base sm:text-xl font-extrabold text-white tracking-tight">
+                        Competitive Price Intelligence & Margin Engine
+                    </h1>
+                </div>
+            </div>
+
+            <!-- Primary Action Toolbar -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Drop PDF / Bulk Import -->
+                <button id="openBulkImportBtn" type="button"
+                    class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm shadow transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                    <span>Drop PDF / Paste List</span>
+                </button>
+
+                <!-- Run Live AI Price Check -->
+                <button id="runLiveCheckBtn" type="button"
+                    class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold text-sm shadow transition cursor-pointer">
+                    <svg id="liveCheckSpinner" class="hidden animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <svg id="liveCheckIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <span>Run Live Price Check</span>
+                </button>
+
+                <!-- Add Single SKU -->
+                <button id="openAddModalBtn" type="button"
+                    class="inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-semibold text-sm transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    <span>Add SKU</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- KPI Summary Cards (All display 0 or — when empty) -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            <div class="card-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-bold uppercase tracking-wider">
+                    <span>Tracked Items</span>
+                    <span class="p-1.5 rounded-lg bg-slate-100 text-slate-700">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                        </svg>
+                    </span>
+                </div>
+                <div class="mt-3 flex items-baseline justify-between">
+                    <span id="kpiTotalSkus" class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">0</span>
+                    <span id="kpiMissingDataCount" class="text-xs font-medium text-slate-500">—</span>
+                </div>
+            </div>
+
+            <div class="card-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-bold uppercase tracking-wider">
+                    <span>Actionable Changes</span>
+                    <span class="p-1.5 rounded-lg bg-blue-50 text-blue-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                        </svg>
+                    </span>
+                </div>
+                <div class="mt-3 flex items-baseline justify-between">
+                    <span id="kpiActionable" class="text-2xl sm:text-3xl font-extrabold text-blue-600 font-mono">0</span>
+                    <span id="kpiDodChanges" class="text-xs font-medium text-slate-500">—</span>
+                </div>
+            </div>
+
+            <div class="card-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-bold uppercase tracking-wider">
+                    <span>Avg Gross Margin</span>
+                    <span class="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                        </svg>
+                    </span>
+                </div>
+                <div class="mt-3 flex items-baseline justify-between">
+                    <span id="kpiAvgMargin" class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">—</span>
+                    <span id="kpiProjectedMargin" class="text-xs font-medium text-slate-500">—</span>
+                </div>
+            </div>
+
+            <div class="card-surface rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-500 text-xs font-bold uppercase tracking-wider">
+                    <span>Margin Floor Protected</span>
+                    <span class="p-1.5 rounded-lg bg-amber-50 text-amber-600">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                    </span>
+                </div>
+                <div class="mt-3 flex items-baseline justify-between">
+                    <span id="kpiFloorProtected" class="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">0</span>
+                    <span class="text-xs text-slate-500">SKUs held at floor</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Navigation Tabs & Global Pricing Controls -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-tab="catalogTab" class="tab-btn active px-4 py-2 rounded-xl text-sm font-bold bg-[#0F172A] text-white shadow-sm transition cursor-pointer">
+                    Catalog & Margin Matrix
+                </button>
+                <button type="button" data-tab="floorsTab" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition cursor-pointer">
+                    Category Margin Floors
+                </button>
+                <button type="button" data-tab="apiTab" class="tab-btn px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition cursor-pointer">
+                    Gemini API & Store Settings
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 text-xs">
+                <div class="inline-flex items-center gap-1.5 bg-white border border-slate-200 px-3 py-1.5 rounded-xl">
+                    <span class="text-slate-500 font-semibold">Target Undercut:</span>
+                    <span class="font-mono font-bold text-slate-700">$</span>
+                    <input type="number" id="quickOffsetInput" step="0.01" min="0" value="0.04"
+                        class="w-12 font-mono font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5 focus:outline-none focus:border-blue-500">
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 1: CATALOG & MARGIN MATRIX -->
+        <section id="catalogTab" class="space-y-4">
+            <!-- Filter Pills & Search / Backup Controls -->
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-1.5" id="filterPillsContainer">
+                    <button type="button" data-filter="ALL" class="filter-pill active px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0F172A] text-white transition cursor-pointer">
+                        All Items
+                    </button>
+                    <button type="button" data-filter="ACTIONABLE" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition cursor-pointer">
+                        Actionable Changes
+                    </button>
+                    <button type="button" data-filter="FLOOR_PROTECTED" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition cursor-pointer">
+                        Margin Protected
+                    </button>
+                    <button type="button" data-filter="MISSING_DATA" class="filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition cursor-pointer">
+                        Missing Cost / Prices
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative flex-1 sm:w-60">
+                        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <input type="text" id="searchInput" placeholder="Search product, UPC, category..."
+                            class="w-full bg-white border border-slate-200 focus:border-blue-500 rounded-xl pl-9 pr-3 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none">
+                    </div>
+
+                    <button type="button" id="exportCsvBtn" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer">
+                        Export CSV
+                    </button>
+
+                    <button type="button" id="exportJsonBtn" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer">
+                        Backup JSON
+                    </button>
+
+                    <button type="button" id="importJsonBtn" class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition cursor-pointer">
+                        Restore JSON
+                    </button>
+                    <input type="file" id="jsonFileInput" accept="application/json,.json" class="hidden">
+
+                    <button type="button" id="clearAllCatalogBtn" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-xs font-semibold text-slate-500 hover:text-rose-600 transition cursor-pointer">
+                        Clear All
+                    </button>
+                </div>
+            </div>
+
+            <!-- Inline Drag-and-Drop PDF Dropzone -->
+            <div id="inlinePdfDropZone"
+                class="rounded-2xl border-2 border-dashed border-slate-300 hover:border-emerald-500 bg-white hover:bg-emerald-50/40 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition cursor-pointer">
+                <div class="flex items-center gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-xs sm:text-sm font-extrabold text-slate-900">
+                            Drag & drop an Inventory or Distributor Invoice PDF anywhere on this page
+                        </p>
+                        <p class="text-[11px] text-slate-500">
+                            Extracts exact lines from your PDF. Case costs divide by pack count only when both are explicitly present; missing costs or prices remain blank (<code class="font-mono text-slate-700">—</code>).
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 flex-shrink-0">
+                    <span class="px-3.5 py-2 rounded-xl bg-[#0F172A] text-white text-xs font-bold">Browse PDF</span>
+                </div>
+            </div>
+
+            <!-- Live AI Progress Banner -->
+            <div id="aiProgressBanner" class="hidden rounded-2xl bg-blue-50 border border-blue-200 p-4 flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center flex-shrink-0">
+                        <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <p id="aiProgressTitle" class="text-sm font-bold text-slate-900">Querying Live Retailer Prices via Google Search Grounding...</p>
+                        <p id="aiProgressSub" class="text-xs text-slate-600 mt-0.5">Checking Safeway, Walmart & Target listings...</p>
+                    </div>
+                </div>
+                <span id="aiProgressCount" class="text-xs font-mono font-bold text-blue-700 bg-white px-3 py-1 rounded-lg border border-blue-200">0 / 0</span>
+            </div>
+
+            <!-- Desktop Table View -->
+            <div class="hidden lg:block card-surface rounded-2xl overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100/90 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
+                                <th class="py-3.5 px-4">Product, Size & UPC</th>
+                                <th class="py-3.5 px-3 text-right">Merchant Unit Cost</th>
+                                <th class="py-3.5 px-3 text-right">Our Store Price</th>
+                                <th class="py-3.5 px-4">Major Retailers (SW / WM / TG)</th>
+                                <th class="py-3.5 px-3 text-right">Lowest Major</th>
+                                <th class="py-3.5 px-4">Recommended Target & Margin</th>
+                                <th class="py-3.5 px-4 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="catalogTableBody" class="divide-y divide-slate-200/80 text-sm">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Mobile / Tablet Card View -->
+            <div id="catalogMobileCards" class="lg:hidden space-y-3.5">
+                <!-- Populated dynamically -->
+            </div>
+        </section>
+
+        <!-- TAB 2: CATEGORY MARGIN FLOORS -->
+        <section id="floorsTab" class="hidden space-y-5">
+            <div class="card-surface rounded-2xl p-5 sm:p-6 space-y-4">
+                <div class="border-b border-slate-200 pb-4">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-amber-600">Profit Protection Rules</span>
+                    <h2 class="text-lg font-extrabold text-slate-900 mt-0.5">Category Minimum Gross Margin Floors</h2>
+                    <p class="text-xs sm:text-sm text-slate-600 mt-1">
+                        When a real Merchant Unit Cost is entered for an item and live competitor prices are pulled, the engine checks whether undercutting by <strong class="text-slate-900">$0.04</strong> would drop your gross margin below that category's minimum floor. No costs are ever guessed automatically.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="floorsCardsGrid">
+                    <!-- Rendered dynamically -->
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: GEMINI API & STORE SETTINGS -->
+        <section id="apiTab" class="hidden space-y-6">
+            <div class="max-w-2xl card-surface rounded-2xl p-5 sm:p-6 space-y-5">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-200 pb-4">
+                    <div>
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-blue-600">Live Google Search Grounding</span>
+                        <h2 class="text-lg font-extrabold text-slate-900 mt-0.5">Gemini API & Local Store Configuration</h2>
+                        <p class="text-xs text-slate-600 mt-1">
+                            Required to run live shelf/online price checks at Safeway, Walmart, and Target or to OCR scanned image-only PDFs. If a retailer price cannot be verified, the field stays <code class="font-mono text-slate-800">—</code>.
+                        </p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                        Browser Storage
+                    </span>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <label for="geminiApiKeyInput" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                            Gemini API Key
+                        </label>
+                        <div class="flex gap-2">
+                            <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy..."
+                                class="flex-1 bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder-slate-400 focus:outline-none">
+                            <button type="button" id="toggleApiKeyVisBtn" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 border border-slate-300 cursor-pointer">
+                                Show
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="storeZipInput" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                                Store ZIP Code
+                            </label>
+                            <input type="text" id="storeZipInput" value="96001" maxlength="10"
+                                class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label for="geminiModelSelect" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                                Gemini Model
+                            </label>
+                            <select id="geminiModelSelect"
+                                class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none">
+                                <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended)</option>
+                                <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                            <label for="defaultOffsetInput" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                                Target Undercut Offset ($)
+                            </label>
+                            <input type="number" step="0.01" min="0" id="defaultOffsetInput" value="0.04"
+                                class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label for="defaultMinMarginInput" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                                Default Min Gross Margin (%)
+                            </label>
+                            <input type="number" step="1" min="1" max="95" id="defaultMinMarginInput" value="35"
+                                class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex items-center justify-between gap-3">
+                        <button type="button" id="saveApiSettingsBtn"
+                            class="px-5 py-2.5 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-sm transition cursor-pointer">
+                            Save Configuration
+                        </button>
+                        <span id="settingsSavedBadge" class="hidden text-xs font-bold text-emerald-600">Saved!</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL 1: DRAG & DROP PDF + BULK COPY-PASTE INVENTORY COMPILER             -->
+    <!-- ========================================================================= -->
+    <div id="bulkImportModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-5 overflow-y-auto">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-6xl w-full shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
+            <div class="bg-[#0F172A] text-white px-5 py-4 flex items-center justify-between flex-shrink-0">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider bg-emerald-400 text-slate-950">PDF & List Importer</span>
+                        <span class="text-xs text-slate-400">Zero synthetic values — missing costs or prices stay empty (—)</span>
+                    </div>
+                    <h2 class="text-lg sm:text-xl font-extrabold mt-0.5">Drop Inventory PDF or Paste Store Items</h2>
+                </div>
+                <button type="button" id="closeBulkImportBtn" class="text-slate-400 hover:text-white p-1.5 rounded-lg cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="p-5 overflow-y-auto space-y-5 flex-1 bg-slate-50">
+                <!-- PDF Dropzone Inside Modal -->
+                <div id="modalPdfDropZone"
+                    class="rounded-2xl border-2 border-dashed border-slate-300 hover:border-emerald-500 bg-white hover:bg-emerald-50/30 p-5 transition cursor-pointer">
+                    <input type="file" id="pdfFileInput" accept="application/pdf,.pdf" class="hidden">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="flex items-start sm:items-center gap-3.5">
+                            <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900">
+                                        Drop Inventory / Invoice PDF Here or Click to Browse
+                                    </h3>
+                                    <span id="pdfStatusBadge" class="hidden px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-blue-100 text-blue-800"></span>
+                                </div>
+                                <p id="pdfDropSubtext" class="text-xs text-slate-600 mt-0.5">
+                                    Reads multi-page text PDFs (or scanned PDFs via Gemini Vision if your API key is configured). Only extracts values actually present in the document.
+                                </p>
+                            </div>
+                        </div>
+                        <button type="button" id="browsePdfBtn"
+                            class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs cursor-pointer flex-shrink-0">
+                            Choose PDF File
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Extracted Text / Manual Copy-Paste Area -->
+                <div class="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <label for="bulkPasteTextarea" class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                            Extracted PDF Lines or Copy-Pasted Store List (1 item per line)
+                        </label>
+                        <button type="button" id="clearPasteTextareaBtn" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-xs font-semibold text-slate-600 hover:text-rose-600 cursor-pointer">
+                            Clear
+                        </button>
+                    </div>
+
+                    <textarea id="bulkPasteTextarea" rows="4"
+                        placeholder="Drop a PDF above OR paste lines from Excel, Google Sheets, or your POS export..."
+                        class="w-full rounded-xl border border-slate-300 focus:border-blue-600 bg-slate-50/70 p-3 text-xs sm:text-sm font-mono text-slate-900 placeholder-slate-400 focus:outline-none"></textarea>
+
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="parseLinesBtn"
+                                class="px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition cursor-pointer">
+                                Parse Lines into Staging Table
+                            </button>
+
+                            <button type="button" id="parseWithAiBtn"
+                                class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 transition cursor-pointer">
+                                <svg id="aiParseSpinner" class="hidden animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                </svg>
+                                <span>AI Structure Cleanup</span>
+                            </button>
+                        </div>
+                        <span class="text-[11px] text-slate-500">Leave any unknown Cost or Price cell empty in the staging table below if not available.</span>
+                    </div>
+                </div>
+
+                <!-- Staging Table -->
+                <div id="bulkPreviewSection" class="hidden bg-white border border-slate-200 rounded-xl overflow-hidden">
+                    <div class="px-4 py-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <h3 class="text-sm font-extrabold text-slate-900">Parsed Staging Table</h3>
+                            <span id="bulkPreviewCountBadge" class="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-blue-100 text-blue-800">0 items</span>
+                        </div>
+                        <span class="text-xs text-slate-500">Empty fields stay blank (—)</span>
+                    </div>
+
+                    <div class="overflow-x-auto max-h-80">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 sticky top-0">
+                                <tr>
+                                    <th class="py-2.5 px-3">Product Name</th>
+                                    <th class="py-2.5 px-2.5">Size / Weight</th>
+                                    <th class="py-2.5 px-2.5">UPC / SKU</th>
+                                    <th class="py-2.5 px-2.5">Category</th>
+                                    <th class="py-2.5 px-2.5">Unit Cost ($)</th>
+                                    <th class="py-2.5 px-2.5">Store Price ($)</th>
+                                    <th class="py-2.5 px-2.5 text-right">Margin</th>
+                                    <th class="py-2.5 px-2 text-center">Del</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bulkPreviewTableBody" class="divide-y divide-slate-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white border-t border-slate-200 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-shrink-0">
+                <div class="flex items-center gap-4 text-xs">
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
+                        <input type="radio" name="compileMode" value="merge" checked class="text-blue-600 focus:ring-0">
+                        <span>Merge with Catalog</span>
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-slate-700">
+                        <input type="radio" name="compileMode" value="replace" class="text-blue-600 focus:ring-0">
+                        <span>Replace Catalog</span>
+                    </label>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5">
+                    <button type="button" id="cancelBulkImportBtn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="button" id="commitStagedItemsBtn" disabled
+                        class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:pointer-events-none text-slate-950 font-extrabold text-sm shadow transition cursor-pointer">
+                        Add to Catalog
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL 2: ADD / EDIT SINGLE CATALOG ITEM                                   -->
+    <!-- ========================================================================= -->
+    <div id="itemModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+                <h3 id="itemModalTitle" class="text-lg font-extrabold text-slate-900">Add Catalog Item</h3>
+                <button type="button" id="closeItemModalBtn" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <form id="itemForm" class="space-y-3.5">
+                <input type="hidden" id="editItemId">
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Full Product Name *</label>
+                    <input type="text" id="formProductName" required
+                        class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Weight / Size</label>
+                        <input type="text" id="formSize"
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3 py-2 text-sm text-slate-900 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Category</label>
+                        <select id="formCategory" class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-900 focus:outline-none">
+                            <option value="Energy Drinks">Energy Drinks</option>
+                            <option value="Soda & Beverages">Soda & Beverages</option>
+                            <option value="Salty Snacks">Salty Snacks</option>
+                            <option value="Candy & Gum">Candy & Gum</option>
+                            <option value="Dairy & Grab-and-Go">Dairy & Grab-and-Go</option>
+                            <option value="Tobacco / OTP">Tobacco / OTP</option>
+                            <option value="General Grocery">General Grocery</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">12-Digit UPC</label>
+                        <input type="text" id="formUpc"
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Merchant Unit Cost ($)</label>
+                        <input type="number" step="0.01" min="0" id="formCost" placeholder="Leave blank if unknown"
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm font-mono text-slate-900 placeholder-slate-400 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Current Store Price ($)</label>
+                        <input type="number" step="0.01" min="0" id="formCurrentPrice" placeholder="Leave blank if unset"
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm font-mono text-slate-900 placeholder-slate-400 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Min Gross Margin (%)</label>
+                        <input type="number" step="1" min="1" max="95" id="formMinMargin" value="35"
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm font-mono text-slate-900 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Target Undercut ($)</label>
+                        <input type="number" step="0.01" min="0" id="formOffset" value="0.04"
+                            class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2 text-sm font-mono text-slate-900 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-200 pt-3">
+                    <span class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">Verified Competitor Prices ($) — Leave Blank if Unchecked</span>
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Safeway</label>
+                            <input type="number" step="0.01" min="0" id="formSafeway" placeholder="—"
+                                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-sm font-mono text-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Walmart</label>
+                            <input type="number" step="0.01" min="0" id="formWalmart" placeholder="—"
+                                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-sm font-mono text-slate-900 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Target</label>
+                            <input type="number" step="0.01" min="0" id="formTarget" placeholder="—"
+                                class="w-full bg-slate-50 border border-slate-300 rounded-xl px-2.5 py-1.5 text-sm font-mono text-slate-900 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Promo / Multi-Buy Note</label>
+                    <input type="text" id="formPromoNote"
+                        class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none">
+                </div>
+
+                <div class="flex justify-end gap-2.5 pt-2">
+                    <button type="button" id="cancelItemModalBtn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-sm cursor-pointer">
+                        Save Item
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MODAL 3: MINI MART PRICE CHANGE REQUEST PDF SLIP GENERATOR                -->
+    <!-- ========================================================================= -->
+    <div id="slipModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+                <div>
+                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-600">Accounting Submission</span>
+                    <h3 class="text-lg font-extrabold text-slate-900">Mini Mart Price Change Request</h3>
+                </div>
+                <button type="button" id="closeSlipModalBtn" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="bg-slate-50 text-slate-900 rounded-xl p-4 sm:p-5 space-y-3.5 border border-slate-300">
+                <div class="bg-[#0F172A] text-white text-center py-2 px-3 rounded-lg">
+                    <h4 class="font-extrabold text-sm tracking-widest uppercase">Price Change Request</h4>
+                </div>
+                <div class="flex justify-between text-[11px] text-slate-600 border-b border-slate-200 pb-2">
+                    <span><strong class="text-slate-900">MINI MART</strong> | Submit completed form to Accounting</span>
+                    <span id="slipDateDisplay" class="font-mono font-semibold"></span>
+                </div>
+
+                <div class="space-y-2.5 text-xs">
+                    <div>
+                        <span class="block text-[10px] font-bold uppercase text-slate-500">Full Product Name</span>
+                        <input type="text" id="slipProductName" class="w-full font-bold text-sm text-slate-900 border-b border-slate-400 py-1 focus:outline-none bg-transparent">
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <span class="block text-[10px] font-bold uppercase text-slate-500">Weight / Size</span>
+                            <input type="text" id="slipSize" class="w-full font-semibold text-slate-900 border-b border-slate-400 py-1 focus:outline-none bg-transparent">
+                        </div>
+                        <div>
+                            <span class="block text-[10px] font-bold uppercase text-slate-500">Quantity</span>
+                            <input type="text" id="slipQuantity" class="w-full font-semibold text-slate-900 border-b border-slate-400 py-1 focus:outline-none bg-transparent">
+                        </div>
+                        <div>
+                            <span class="block text-[10px] font-bold uppercase text-slate-500">12-Digit SKU / UPC</span>
+                            <input type="text" id="slipUpc" class="w-full font-mono font-bold text-slate-900 border-b border-slate-400 py-1 focus:outline-none bg-transparent">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <span class="block text-[10px] font-bold uppercase text-slate-500">Current Register Price</span>
+                            <input type="text" id="slipCurrentPrice" class="w-full font-mono font-bold text-rose-700 border-b border-slate-400 py-1 focus:outline-none bg-transparent">
+                        </div>
+                        <div>
+                            <span class="block text-[10px] font-bold uppercase text-slate-500">Actual Retail Price</span>
+                            <input type="text" id="slipNewPrice" class="w-full font-mono font-bold text-emerald-700 border-b border-slate-400 py-1 focus:outline-none bg-transparent">
+                        </div>
+                    </div>
+
+                    <div>
+                        <span class="block text-[10px] font-bold uppercase text-slate-500">Pricing Notes</span>
+                        <textarea id="slipReason" rows="2" class="w-full text-xs text-slate-800 border-b border-slate-400 py-1 focus:outline-none bg-transparent resize-none"></textarea>
+                    </div>
+
+                    <!-- Optional Camera / Photo Attachment for PDF -->
+                    <div class="pt-1">
+                        <input type="file" id="slipPhotoInput" accept="image/*" capture="environment" class="hidden">
+                        <div class="flex items-center justify-between gap-2">
+                            <button type="button" id="slipAddPhotoBtn" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800 inline-flex items-center gap-1.5 cursor-pointer">
+                                <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                <span id="slipPhotoBtnLabel">Attach Shelf Photo (Optional)</span>
+                            </button>
+                            <button type="button" id="slipRemovePhotoBtn" class="hidden text-xs font-semibold text-rose-600 hover:underline cursor-pointer">Remove Photo</button>
+                        </div>
+                        <img id="slipPhotoPreview" src="" alt="" class="hidden mt-2 h-20 rounded-lg border border-slate-300 object-cover">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <div>
+                            <span class="block text-[10px] font-bold uppercase text-slate-500">Requested By</span>
+                            <input type="text" id="slipRequestedBy" class="w-full font-semibold text-slate-900 border-b border-slate-400 py-1 focus:outline-none bg-transparent">
+                        </div>
+                        <div>
+                            <span class="block text-[10px] font-bold uppercase text-slate-500">Accounting Email</span>
+                            <input type="email" id="slipAccountingEmail" class="w-full text-slate-900 border-b border-slate-400 py-1 focus:outline-none bg-transparent">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <button type="button" id="downloadSlipPdfBtn"
+                    class="flex-1 py-2.5 px-4 rounded-xl bg-[#0F172A] hover:bg-slate-800 text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Export PDF & Email
+                </button>
+                <button type="button" id="applyPriceToCatalogBtn"
+                    class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm inline-flex items-center justify-center gap-2 transition cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    Apply to Store Price
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Confirmation Modal (No browser confirm()) -->
+    <div id="confirmClearModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+            <h3 class="text-lg font-extrabold text-slate-900">Clear Entire Catalog?</h3>
+            <p class="text-sm text-slate-600">This removes all items from your catalog and resets the dashboard to an empty state.</p>
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" id="cancelClearBtn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm cursor-pointer">
+                    Cancel
+                </button>
+                <button type="button" id="confirmClearBtn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm cursor-pointer">
+                    Yes, Clear All
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Banner -->
+    <div id="toastBanner" class="fixed bottom-5 right-5 z-50 max-w-sm pointer-events-none opacity-0 translate-y-3 transition-all duration-300">
+        <div id="toastInner" class="rounded-xl bg-[#0F172A] text-white px-4 py-3 shadow-2xl border border-slate-700 flex items-center gap-3 text-sm font-medium">
+            <span id="toastMessage"></span>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            // =========================================================================
+            // 1. ZERO-PLACEHOLDER STATE & CATEGORY MARGIN FLOORS
+            // =========================================================================
+            const STORAGE_KEY_CATALOG = 'mini_mart_catalog_v3_empty';
+            const STORAGE_KEY_CONFIG = 'mini_mart_config_v3_empty';
+            const STORAGE_KEY_FLOORS = 'mini_mart_floors_v3_empty';
+
+            const DEFAULT_CATEGORY_FLOORS = {
+                'Energy Drinks': { minMargin: 38, keywords: ['rockstar', 'rock star', 'monster', 'red bull', 'redbull', 'celsius', 'ghost', 'alani', 'bang', 'reign', 'nos', 'full throttle', '5-hour', 'energy'] },
+                'Soda & Beverages': { minMargin: 36, keywords: ['coke', 'coca-cola', 'pepsi', 'sprite', 'mountain dew', 'mtn dew', 'dr pepper', 'fanta', 'gatorade', 'powerade', 'water', 'dasani', 'aquafina', 'arizona', 'lipton', 'tea', 'juice', 'starbucks', 'soda'] },
+                'Salty Snacks': { minMargin: 35, keywords: ['lays', "lay's", 'doritos', 'cheetos', 'fritos', 'ruffles', 'pringles', 'takis', 'funyuns', 'cheez-it', 'goldfish', 'pretzel', 'popcorn', 'jerky', 'slim jim', 'nuts', 'chips'] },
+                'Candy & Gum': { minMargin: 42, keywords: ['snickers', 'reeses', "reese's", 'm&m', 'twix', 'kit kat', 'hershey', 'skittles', 'starburst', 'sour patch', 'haribo', 'trident', 'orbit', 'extra', 'mentos', 'candy', 'chocolate', 'gum'] },
+                'Dairy & Grab-and-Go': { minMargin: 32, keywords: ['milk', 'gallon', 'egg', 'cheese', 'yogurt', 'sandwich', 'burrito', 'hot dog', 'pizza', 'donut', 'muffin', 'bread', 'ice cream'] },
+                'Tobacco / OTP': { minMargin: 22, keywords: ['marlboro', 'newport', 'camel', 'pall mall', 'zyn', 'velo', 'rogue', 'on!', 'copenhagen', 'grizzly', 'skoal', 'swisher', 'backwoods', 'juul', 'vuse', 'geek bar', 'cig', 'vape'] },
+                'General Grocery': { minMargin: 35, keywords: [] }
+            };
+
+            let config = {
+                apiKey: '',
+                zipCode: '96001',
+                model: 'gemini-2.5-flash',
+                defaultOffset: 0.04,
+                defaultMinMargin: 35,
+                requesterName: '',
+                accountingEmail: ''
+            };
+
+            let categoryFloors = JSON.parse(JSON.stringify(DEFAULT_CATEGORY_FLOORS));
+            // Strictly empty by default — ZERO pre-seeded items
+            let items = [];
+            let activeFilter = 'ALL';
+            let activeSlipItemId = null;
+            let slipAttachedPhoto = null;
+            let stagedRows = [];
+
+            function loadState() {
+                try {
+                    const savedCfg = localStorage.getItem(STORAGE_KEY_CONFIG);
+                    if (savedCfg) config = { ...config, ...JSON.parse(savedCfg) };
+
+                    const savedFloors = localStorage.getItem(STORAGE_KEY_FLOORS);
+                    if (savedFloors) categoryFloors = { ...categoryFloors, ...JSON.parse(savedFloors) };
+
+                    const savedItems = localStorage.getItem(STORAGE_KEY_CATALOG);
+                    if (savedItems) {
+                        const parsed = JSON.parse(savedItems);
+                        if (Array.isArray(parsed)) items = parsed;
+                    }
+                } catch (e) {
+                    items = [];
+                }
+            }
+
+            function saveCatalog() {
+                try { localStorage.setItem(STORAGE_KEY_CATALOG, JSON.stringify(items)); } catch (e) {}
+            }
+
+            function saveConfig() {
+                try { localStorage.setItem(STORAGE_KEY_CONFIG, JSON.stringify(config)); } catch (e) {}
+            }
+
+            function saveFloors() {
+                try { localStorage.setItem(STORAGE_KEY_FLOORS, JSON.stringify(categoryFloors)); } catch (e) {}
+            }
+
+            // =========================================================================
+            // 2. STRICT PARSER (NO COST GUESSING, NO PLACEHOLDER PRICES)
+            // =========================================================================
+            function classifyCategory(text) {
+                const lower = (text || '').toLowerCase();
+                for (const [catName, meta] of Object.entries(categoryFloors)) {
+                    if (catName === 'General Grocery') continue;
+                    if (meta.keywords.some(kw => lower.includes(kw))) return catName;
+                }
+                return 'General Grocery';
+            }
+
+            function formatUpc(raw) {
+                const d = (raw || '').replace(/\D/g, '');
+                if (!d) return '';
+                if (d.length === 12) return `${d.slice(0, 6)} ${d.slice(6, 11)} ${d.slice(11)}`;
+                if (d.length === 13) return `${d.slice(0, 1)} ${d.slice(1, 7)} ${d.slice(7, 12)} ${d.slice(12)}`;
+                return d;
+            }
+
+            function parseInventoryLines(rawText) {
+                const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+                const parsed = [];
+
+                lines.forEach((line, idx) => {
+                    // Skip table headers or invoice metadata
+                    if (/^(product|item|name|description|sku|upc)\s*[,\t|]/i.test(line)) return;
+                    if (/^(invoice|subtotal|tax|total|page\s+\d+|remit\s+to|sold\s+to|ship\s+to|bill\s+to|date:|account\s+#)/i.test(line)) return;
+
+                    let name = '';
+                    let size = '';
+                    let upc = '';
+                    let packCount = null;
+                    let prices = [];
+
+                    // Detect explicit case pack count (e.g. "24/16oz", "12/20 oz", "24pk")
+                    const caseSlashMatch = line.match(/\b(\d{1,3})\s*\/\s*(\d+(?:\.\d+)?\s*(?:fl\s*oz|oz|ml|l|g|lb|ct)?)\b/i);
+                    if (caseSlashMatch) {
+                        const p = parseInt(caseSlashMatch[1], 10);
+                        if (p >= 2 && p <= 144) {
+                            packCount = p;
+                            if (caseSlashMatch[2]) size = caseSlashMatch[2].trim();
+                        }
+                    } else {
+                        const pkMatch = line.match(/\b(?:case\s*of\s*)?(\d{1,3})\s*(?:pk|pack|ct|cs)\b/i);
+                        if (pkMatch) {
+                            const p = parseInt(pkMatch[1], 10);
+                            if (p >= 2 && p <= 144) packCount = p;
+                        }
+                    }
+
+                    const delimiter = line.includes('\t') ? '\t' : (line.includes('|') ? '|' : (line.includes(',') ? ',' : null));
+
+                    if (delimiter) {
+                        const tokens = line.split(delimiter).map(t => t.trim()).filter(Boolean);
+                        const textTokens = [];
+
+                        tokens.forEach(tok => {
+                            const digitsOnly = tok.replace(/\D/g, '');
+                            if (!tok.includes('.') && !tok.includes('$') && digitsOnly.length >= 8 && digitsOnly.length <= 14) {
+                                upc = formatUpc(digitsOnly);
+                                return;
+                            }
+                            const cleaned = tok.replace(/[$,]/g, '').replace(/^(?:case|unit|cost|retail|srp|price)\s*:?\s*/i, '');
+                            if (/^\d+(\.\d{1,2})?$/.test(cleaned) && (tok.includes('.') || tok.includes('$'))) {
+                                const val = parseFloat(cleaned);
+                                if (val > 0 && val < 1000) {
+                                    prices.push(val);
+                                    return;
+                                }
+                            }
+                            textTokens.push(tok);
+                        });
+
+                        name = textTokens[0] || '';
+                        if (textTokens[1] && !size) size = textTokens[1];
+                    } else {
+                        let working = line;
+
+                        const upcMatch = working.match(/\b(\d{8,14})\b/);
+                        if (upcMatch) {
+                            upc = formatUpc(upcMatch[1]);
+                            working = working.replace(upcMatch[0], ' ');
+                        }
+
+                        if (caseSlashMatch) {
+                            working = working.replace(caseSlashMatch[0], ' ');
+                        }
+
+                        const sizeMatch = working.match(/\b(\d+(?:\.\d+)?\s*(?:fl\s*oz|oz|ml|l|ltr|g|kg|lb))\b/i);
+                        if (sizeMatch) {
+                            if (!size) size = sizeMatch[1].replace(/\s+/g, ' ').trim();
+                            working = working.replace(sizeMatch[0], ' ');
+                        }
+
+                        const priceMatches = [...working.matchAll(/(?:\$\s*)?(\d+\.\d{2})\b/g)];
+                        priceMatches.forEach(m => {
+                            const val = parseFloat(m[1]);
+                            if (val > 0 && val < 1000) prices.push(val);
+                            working = working.replace(m[0], ' ');
+                        });
+
+                        working = working.replace(/^\d{1,6}\s+/, '');
+                        name = working.replace(/[-–—|]+/g, ' ').replace(/\s+/g, ' ').trim();
+                    }
+
+                    if (!name) return;
+
+                    if (!size) {
+                        const nameSizeMatch = name.match(/\b(\d+(?:\.\d+)?\s*(?:fl\s*oz|oz|ml|l|g|lb|pk|ct))\b/i);
+                        if (nameSizeMatch) {
+                            size = nameSizeMatch[1].trim();
+                            name = name.replace(nameSizeMatch[0], '').replace(/\s+/g, ' ').trim();
+                        }
+                    }
+
+                    // Strict extraction of Unit Cost & Current Retail Price (NULL if not explicitly present)
+                    let cost = null;
+                    let currentPrice = null;
+
+                    if (prices.length >= 2) {
+                        const maxVal = Math.max(...prices);
+                        const minVal = Math.min(...prices);
+                        if (packCount && packCount > 1 && maxVal > minVal * 2.2) {
+                            cost = +(maxVal / packCount).toFixed(2);
+                            currentPrice = +minVal.toFixed(2);
+                        } else {
+                            cost = +minVal.toFixed(2);
+                            currentPrice = +maxVal.toFixed(2);
+                        }
+                    } else if (prices.length === 1) {
+                        const single = prices[0];
+                        if (packCount && packCount > 1 && single >= packCount * 0.4) {
+                            // Explicitly a case cost on an invoice; retail price remains null
+                            cost = +(single / packCount).toFixed(2);
+                            currentPrice = null;
+                        } else {
+                            // Single retail price; unit cost remains null (NEVER guessed)
+                            currentPrice = +single.toFixed(2);
+                            cost = null;
+                        }
+                    }
+
+                    const category = classifyCategory(`${name} ${size}`);
+                    const floorPct = categoryFloors[category]?.minMargin ?? config.defaultMinMargin;
+
+                    parsed.push({
+                        tempId: 'stage-' + Date.now() + '-' + idx,
+                        name,
+                        size,
+                        upc,
+                        category,
+                        cost,
+                        currentPrice,
+                        minMarginPct: floorPct,
+                        offset: config.defaultOffset ?? 0.04
+                    });
+                });
+
+                return parsed;
+            }
+
+            // =========================================================================
+            // 3. DRAG-AND-DROP PDF EXTRACTION (PDF.JS + GEMINI VISION FOR SCANS)
+            // =========================================================================
+            if (window.pdfjsLib) {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            }
+
+            async function extractTextLinesFromPdf(pdfDoc) {
+                const allLines = [];
+                for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+                    const page = await pdfDoc.getPage(pageNum);
+                    const textContent = await page.getTextContent();
+                    const textItems = textContent.items || [];
+
+                    const rows = [];
+                    textItems.forEach(item => {
+                        const str = (item.str || '').trim();
+                        if (!str) return;
+                        const x = item.transform ? item.transform[4] : 0;
+                        const y = item.transform ? item.transform[5] : 0;
+
+                        let matchedRow = rows.find(r => Math.abs(r.y - y) <= 4.5);
+                        if (!matchedRow) {
+                            matchedRow = { y, cells: [] };
+                            rows.push(matchedRow);
+                        }
+                        matchedRow.cells.push({ x, str });
+                    });
+
+                    rows.sort((a, b) => b.y - a.y);
+                    rows.forEach(row => {
+                        row.cells.sort((a, b) => a.x - b.x);
+                        const joined = row.cells.map(c => c.str).join(' | ');
+                        if (joined.trim()) allLines.push(joined);
+                    });
+                }
+                return allLines;
+            }
+
+            async function extractScannedPdfViaGeminiVision(pdfDoc, filename) {
+                if (!config.apiKey || !config.apiKey.trim()) {
+                    throw new Error('This PDF contains scanned images with no text layer. Add your Gemini API Key in Settings to OCR scanned PDFs, or drop a text-based PDF.');
+                }
+
+                const maxPages = Math.min(pdfDoc.numPages, 3);
+                const imageParts = [];
+
+                for (let p = 1; p <= maxPages; p++) {
+                    const page = await pdfDoc.getPage(p);
+                    const viewport = page.getViewport({ scale: 1.6 });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = viewport.width;
+                    canvas.height = viewport.height;
+                    const ctx = canvas.getContext('2d');
+                    await page.render({ canvasContext: ctx, viewport }).promise;
+
+                    const base64Jpeg = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+                    imageParts.push({ inlineData: { mimeType: 'image/jpeg', data: base64Jpeg } });
+                }
+
+                const prompt = `Extract ONLY the actual product rows visibly printed in this document (${filename}).
+Do NOT guess or invent missing numbers. If a UPC, unit cost, or retail price is not printed on the page, return null for that field.
+If a case pack (e.g. 24/16oz) and case cost are printed, divide case cost by pack count to get unit cost.
+Return ONLY a valid JSON array with no markdown fences:
+[{"name": string, "size": string, "upc": string|null, "cost": number|null, "currentPrice": number|null}]`;
+
+                const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }, ...imageParts] }],
+                        generationConfig: { temperature: 0.0 }
+                    })
+                });
+
+                if (!res.ok) throw new Error(`Gemini Vision HTTP ${res.status}`);
+                const data = await res.json();
+                const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+                if (!jsonMatch) throw new Error('No structured product rows could be read from the scanned PDF.');
+
+                const extracted = JSON.parse(jsonMatch[0]);
+                return extracted.map((it, idx) => {
+                    const cat = classifyCategory(`${it.name || ''} ${it.size || ''}`);
+                    return {
+                        tempId: 'ocr-' + Date.now() + '-' + idx,
+                        name: (it.name || '').trim(),
+                        size: (it.size || '').trim(),
+                        upc: formatUpc(it.upc || ''),
+                        category: cat,
+                        cost: typeof it.cost === 'number' && it.cost > 0 ? +it.cost.toFixed(2) : null,
+                        currentPrice: typeof it.currentPrice === 'number' && it.currentPrice > 0 ? +it.currentPrice.toFixed(2) : null,
+                        minMarginPct: categoryFloors[cat]?.minMargin ?? config.defaultMinMargin,
+                        offset: config.defaultOffset ?? 0.04
+                    };
+                }).filter(r => r.name);
+            }
+
+            async function handlePdfUpload(file) {
+                if (!file) return;
+                if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+                    showToast('Please select or drop a valid .PDF file.', 'error');
+                    return;
+                }
+
+                const modal = document.getElementById('bulkImportModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+
+                const badge = document.getElementById('pdfStatusBadge');
+                const subtext = document.getElementById('pdfDropSubtext');
+                badge.classList.remove('hidden');
+                badge.textContent = `Reading ${file.name}...`;
+                subtext.textContent = 'Extracting text layers from PDF pages...';
+
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    badge.textContent = `${file.name} (${pdfDoc.numPages} page${pdfDoc.numPages === 1 ? '' : 's'})`;
+
+                    const lines = await extractTextLinesFromPdf(pdfDoc);
+                    const joined = lines.join('\n');
+
+                    if (joined.replace(/\s+/g, '').length < 20) {
+                        subtext.textContent = 'No selectable text detected — attempting Gemini Vision OCR...';
+                        stagedRows = await extractScannedPdfViaGeminiVision(pdfDoc, file.name);
+                        document.getElementById('bulkPasteTextarea').value = stagedRows
+                            .map(r => [r.name, r.size, r.upc, r.cost !== null ? `$${r.cost.toFixed(2)}` : '', r.currentPrice !== null ? `$${r.currentPrice.toFixed(2)}` : ''].filter(Boolean).join(' | '))
+                            .join('\n');
+                    } else {
+                        document.getElementById('bulkPasteTextarea').value = joined;
+                        stagedRows = parseInventoryLines(joined);
+                    }
+
+                    renderStagingTable();
+                    subtext.textContent = `Extracted ${stagedRows.length} item${stagedRows.length === 1 ? '' : 's'} from "${file.name}". Missing fields left blank (—).`;
+                    showToast(`Extracted ${stagedRows.length} items from ${file.name}`, 'success');
+                } catch (err) {
+                    badge.textContent = 'PDF Notice';
+                    subtext.textContent = err.message;
+                    showToast(err.message, 'error');
+                }
+            }
+
+            // =========================================================================
+            // 4. MARGIN-PROTECTED UNDERCUT ANALYSIS (STRICTLY NULL-SAFE)
+            // =========================================================================
+            function analyzeItem(item) {
+                const hasCost = typeof item.cost === 'number' && !isNaN(item.cost) && item.cost > 0;
+                const hasCurrentPrice = typeof item.currentPrice === 'number' && !isNaN(item.currentPrice) && item.currentPrice > 0;
+                const minMarginPct = Number(item.minMarginPct) || 35;
+                const offset = Number(config.defaultOffset ?? item.offset ?? 0.04);
+
+                const currentMarginPct = (hasCost && hasCurrentPrice)
+                    ? ((item.currentPrice - item.cost) / item.currentPrice) * 100
+                    : null;
+
+                const compEntries = [];
+                if (typeof item.competitors?.safeway === 'number' && item.competitors.safeway > 0) {
+                    compEntries.push({ name: 'Safeway', price: item.competitors.safeway });
+                }
+                if (typeof item.competitors?.walmart === 'number' && item.competitors.walmart > 0) {
+                    compEntries.push({ name: 'Walmart', price: item.competitors.walmart });
+                }
+                if (typeof item.competitors?.target === 'number' && item.competitors.target > 0) {
+                    compEntries.push({ name: 'Target', price: item.competitors.target });
+                }
+
+                compEntries.sort((a, b) => a.price - b.price);
+                const lowestComp = compEntries.length > 0 ? compEntries[0] : null;
+
+                const marginFloorPrice = (hasCost && minMarginPct < 99)
+                    ? +(item.cost / (1 - minMarginPct / 100)).toFixed(2)
+                    : null;
+
+                // Only compute a target recommended price when at least one real retailer price exists
+                let recommendedPrice = null;
+                let recommendedMarginPct = null;
+                let isFloorProtected = false;
+                let actionable = false;
+                let priceDiff = null;
+                let statusLabel = 'Awaiting Competitor Check';
+                let statusStyle = 'bg-slate-100 text-slate-600 border-slate-200';
+
+                if (lowestComp) {
+                    const idealUndercut = +(lowestComp.price - offset).toFixed(2);
+                    if (marginFloorPrice !== null && idealUndercut < marginFloorPrice) {
+                        recommendedPrice = marginFloorPrice;
+                        isFloorProtected = true;
+                    } else {
+                        recommendedPrice = Math.max(0.01, idealUndercut);
+                    }
+
+                    if (hasCost && recommendedPrice > 0) {
+                        recommendedMarginPct = ((recommendedPrice - item.cost) / recommendedPrice) * 100;
+                    }
+
+                    if (hasCurrentPrice) {
+                        priceDiff = +(recommendedPrice - item.currentPrice).toFixed(2);
+                        if (Math.abs(priceDiff) <= 0.01) {
+                            statusLabel = isFloorProtected ? 'Margin Floor Protected' : `Optimal (-$${offset.toFixed(2)} Under)`;
+                            statusStyle = isFloorProtected
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                        } else if (priceDiff > 0.01) {
+                            actionable = true;
+                            statusLabel = isFloorProtected
+                                ? `Raise to Floor (+$${priceDiff.toFixed(2)})`
+                                : `Raise +$${priceDiff.toFixed(2)}`;
+                            statusStyle = isFloorProtected
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-blue-50 text-blue-700 border-blue-200';
+                        } else {
+                            actionable = true;
+                            statusLabel = `Undercut -$${Math.abs(priceDiff).toFixed(2)} (${lowestComp.name})`;
+                            statusStyle = 'bg-purple-50 text-purple-700 border-purple-200';
+                        }
+                    } else {
+                        actionable = true;
+                        statusLabel = isFloorProtected
+                            ? `Set at Floor ($${recommendedPrice.toFixed(2)})`
+                            : `Set -$${offset.toFixed(2)} Under ${lowestComp.name}`;
+                        statusStyle = 'bg-blue-50 text-blue-700 border-blue-200';
+                    }
+                } else if (hasCost && hasCurrentPrice && marginFloorPrice !== null && item.currentPrice < marginFloorPrice) {
+                    actionable = true;
+                    recommendedPrice = marginFloorPrice;
+                    recommendedMarginPct = minMarginPct;
+                    priceDiff = +(marginFloorPrice - item.currentPrice).toFixed(2);
+                    statusLabel = 'Below Margin Floor';
+                    statusStyle = 'bg-rose-50 text-rose-700 border-rose-200';
+                }
+
+                return {
+                    hasCost,
+                    hasCurrentPrice,
+                    currentMarginPct,
+                    lowestComp,
+                    marginFloorPrice,
+                    recommendedPrice,
+                    recommendedMarginPct,
+                    isFloorProtected,
+                    actionable,
+                    priceDiff,
+                    statusLabel,
+                    statusStyle
+                };
+            }
+
+            // =========================================================================
+            // 5. UI RENDERING (STRICTLY — FOR MISSING DATA)
+            // =========================================================================
+            const tableBody = document.getElementById('catalogTableBody');
+            const mobileCards = document.getElementById('catalogMobileCards');
+            const searchInput = document.getElementById('searchInput');
+
+            function showToast(msg, type = 'info') {
+                const banner = document.getElementById('toastBanner');
+                const inner = document.getElementById('toastInner');
+                document.getElementById('toastMessage').textContent = msg;
+
+                if (type === 'error') {
+                    inner.className = 'rounded-xl bg-rose-900 text-white px-4 py-3 shadow-2xl border border-rose-700 flex items-center gap-3 text-sm font-medium';
+                } else if (type === 'success') {
+                    inner.className = 'rounded-xl bg-[#0F172A] text-emerald-300 px-4 py-3 shadow-2xl border border-emerald-600/50 flex items-center gap-3 text-sm font-medium';
+                } else {
+                    inner.className = 'rounded-xl bg-[#0F172A] text-white px-4 py-3 shadow-2xl border border-slate-700 flex items-center gap-3 text-sm font-medium';
+                }
+
+                banner.classList.remove('opacity-0', 'translate-y-3', 'pointer-events-none');
+                clearTimeout(window.__toastTimer);
+                window.__toastTimer = setTimeout(() => {
+                    banner.classList.add('opacity-0', 'translate-y-3', 'pointer-events-none');
+                }, 3600);
+            }
+
+            function fmtMoney(val) {
+                return (typeof val === 'number' && !isNaN(val) && val > 0) ? `$${val.toFixed(2)}` : '—';
+            }
+
+            function fmtDod(delta) {
+                if (typeof delta !== 'number' || isNaN(delta) || Math.abs(delta) < 0.005) return '';
+                return delta > 0
+                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200">+$${delta.toFixed(2)} ↑</span>`
+                    : `<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 text-amber-700 border border-amber-200">-$${Math.abs(delta).toFixed(2)} ↓</span>`;
+            }
+
+            function renderDashboard() {
+                const query = searchInput.value.trim().toLowerCase();
+
+                let totalSkus = items.length;
+                let missingDataCount = 0;
+                let actionableCount = 0;
+                let dodShiftCount = 0;
+                let floorProtectedCount = 0;
+                let marginValues = [];
+                let recMarginValues = [];
+
+                const analyzedList = items.map(item => {
+                    const a = analyzeItem(item);
+                    if (!a.hasCost || !a.hasCurrentPrice || !a.lowestComp) missingDataCount++;
+                    if (a.actionable) actionableCount++;
+                    if (typeof item.dodDelta === 'number' && Math.abs(item.dodDelta) >= 0.005) dodShiftCount++;
+                    if (a.isFloorProtected) floorProtectedCount++;
+                    if (a.currentMarginPct !== null) marginValues.push(a.currentMarginPct);
+                    if (a.recommendedMarginPct !== null) recMarginValues.push(a.recommendedMarginPct);
+                    return { item, analysis: a };
+                });
+
+                // Update KPI Cards
+                document.getElementById('kpiTotalSkus').textContent = totalSkus;
+                document.getElementById('kpiMissingDataCount').textContent = totalSkus > 0 ? `${missingDataCount} incomplete` : '—';
+                document.getElementById('kpiActionable').textContent = actionableCount;
+                document.getElementById('kpiDodChanges').textContent = totalSkus > 0 ? `${dodShiftCount} DoD shifts` : '—';
+
+                const avgMarginEl = document.getElementById('kpiAvgMargin');
+                const projMarginEl = document.getElementById('kpiProjectedMargin');
+                if (marginValues.length > 0) {
+                    const avgCur = marginValues.reduce((s, v) => s + v, 0) / marginValues.length;
+                    avgMarginEl.textContent = `${avgCur.toFixed(1)}%`;
+                } else {
+                    avgMarginEl.textContent = '—';
+                }
+
+                if (recMarginValues.length > 0) {
+                    const avgRec = recMarginValues.reduce((s, v) => s + v, 0) / recMarginValues.length;
+                    projMarginEl.textContent = `Target: ${avgRec.toFixed(1)}%`;
+                } else {
+                    projMarginEl.textContent = '—';
+                }
+
+                document.getElementById('kpiFloorProtected').textContent = floorProtectedCount;
+
+                // Filter items
+                const filtered = analyzedList.filter(({ item, analysis }) => {
+                    const matchesQuery = !query ||
+                        item.name.toLowerCase().includes(query) ||
+                        (item.upc && item.upc.toLowerCase().includes(query)) ||
+                        (item.category && item.category.toLowerCase().includes(query));
+
+                    if (!matchesQuery) return false;
+                    if (activeFilter === 'ACTIONABLE') return analysis.actionable;
+                    if (activeFilter === 'FLOOR_PROTECTED') return analysis.isFloorProtected;
+                    if (activeFilter === 'MISSING_DATA') return !analysis.hasCost || !analysis.hasCurrentPrice || !analysis.lowestComp;
+                    return true;
+                });
+
+                if (filtered.length === 0) {
+                    const emptyMessage = items.length === 0
+                        ? `Your catalog is empty. Drag & drop an inventory PDF, paste your store list, or click <strong>+ Add SKU</strong> to begin.`
+                        : `No items match the current search or filter.`;
+
+                    tableBody.innerHTML = `<tr><td colspan="7" class="py-14 px-6 text-center text-slate-500 text-sm">${emptyMessage}</td></tr>`;
+                    mobileCards.innerHTML = `<div class="card-surface rounded-2xl p-8 text-center text-slate-500 text-sm">${emptyMessage}</div>`;
+                    return;
+                }
+
+                // Desktop Table Rows
+                tableBody.innerHTML = filtered.map(({ item, analysis }) => {
+                    const costDisplay = fmtMoney(item.cost);
+                    const priceDisplay = fmtMoney(item.currentPrice);
+                    const curMarginDisplay = analysis.currentMarginPct !== null
+                        ? `${analysis.currentMarginPct.toFixed(1)}% GM`
+                        : '—';
+
+                    const swStr = fmtMoney(item.competitors?.safeway);
+                    const wmStr = fmtMoney(item.competitors?.walmart);
+                    const tgStr = fmtMoney(item.competitors?.target);
+
+                    const lowestDisplay = analysis.lowestComp
+                        ? `<div class="font-mono font-extrabold text-slate-900">$${analysis.lowestComp.price.toFixed(2)}</div><div class="text-[11px] text-slate-500">${analysis.lowestComp.name}</div>`
+                        : `<span class="font-mono text-slate-400">—</span>`;
+
+                    const recPriceDisplay = analysis.recommendedPrice !== null
+                        ? `$${analysis.recommendedPrice.toFixed(2)}`
+                        : '—';
+
+                    const recMarginDisplay = analysis.recommendedMarginPct !== null
+                        ? `<span class="text-xs font-mono font-semibold text-emerald-600">${analysis.recommendedMarginPct.toFixed(1)}% GM</span>`
+                        : (analysis.recommendedPrice !== null && !analysis.hasCost
+                            ? `<span class="text-[11px] text-amber-600 font-medium">Add cost for GM%</span>`
+                            : '');
+
+                    return `
+                        <tr class="hover:bg-slate-50/90 transition">
+                            <td class="py-3.5 px-4">
+                                <div class="font-bold text-slate-900">${item.name} <span class="text-xs font-normal text-slate-500">${item.size || ''}</span></div>
+                                <div class="flex items-center gap-2 mt-1">
+                                    <span class="text-[11px] font-mono text-slate-500">UPC: ${item.upc || '—'}</span>
+                                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${item.category || 'General Grocery'}</span>
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-3 text-right font-mono font-bold ${analysis.hasCost ? 'text-slate-800' : 'text-slate-400'}">
+                                ${costDisplay}
+                            </td>
+                            <td class="py-3.5 px-3 text-right">
+                                <div class="font-mono font-extrabold text-base ${analysis.hasCurrentPrice ? 'text-slate-900' : 'text-slate-400'}">${priceDisplay}</div>
+                                <div class="text-[11px] font-mono ${analysis.currentMarginPct !== null ? (analysis.currentMarginPct < item.minMarginPct ? 'text-rose-600 font-bold' : 'text-emerald-600 font-semibold') : 'text-slate-400'}">
+                                    ${curMarginDisplay}
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <div class="flex flex-wrap items-center gap-1.5 text-xs font-mono">
+                                    <span class="px-2 py-0.5 rounded bg-slate-100 border ${analysis.lowestComp?.name === 'Safeway' ? 'border-amber-400 bg-amber-50 text-amber-900 font-bold' : 'border-slate-200 text-slate-600'}">SW: ${swStr}</span>
+                                    <span class="px-2 py-0.5 rounded bg-slate-100 border ${analysis.lowestComp?.name === 'Walmart' ? 'border-amber-400 bg-amber-50 text-amber-900 font-bold' : 'border-slate-200 text-slate-600'}">WM: ${wmStr}</span>
+                                    <span class="px-2 py-0.5 rounded bg-slate-100 border ${analysis.lowestComp?.name === 'Target' ? 'border-amber-400 bg-amber-50 text-amber-900 font-bold' : 'border-slate-200 text-slate-600'}">TG: ${tgStr}</span>
+                                    ${fmtDod(item.dodDelta)}
+                                </div>
+                                <div class="mt-1 text-[11px] text-slate-500">
+                                    ${item.lastChecked || 'Not checked yet'}${item.promoNote ? ` • <span class="text-blue-700 font-medium">${item.promoNote}</span>` : ''}
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-3 text-right">
+                                ${lowestDisplay}
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-mono font-extrabold text-base ${analysis.recommendedPrice !== null ? 'text-slate-900' : 'text-slate-400'}">${recPriceDisplay}</span>
+                                    ${recMarginDisplay}
+                                </div>
+                                <span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${analysis.statusStyle}">
+                                    ${analysis.statusLabel}
+                                </span>
+                            </td>
+                            <td class="py-3.5 px-4 text-right">
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    <button type="button" data-action="slip" data-id="${item.id}"
+                                        class="px-2.5 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
+                                        Price Slip
+                                    </button>
+                                    <button type="button" data-action="edit" data-id="${item.id}"
+                                        class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer" title="Edit">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                        </svg>
+                                    </button>
+                                    <button type="button" data-action="delete" data-id="${item.id}"
+                                        class="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 transition cursor-pointer" title="Delete">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+
+                // Mobile Cards
+                mobileCards.innerHTML = filtered.map(({ item, analysis }) => `
+                    <div class="card-surface rounded-2xl p-4 space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">${item.category || 'General Grocery'}</span>
+                                <h3 class="font-bold text-slate-900 text-base mt-1">${item.name} <span class="text-xs font-normal text-slate-500">${item.size || ''}</span></h3>
+                                <p class="text-xs font-mono text-slate-500">UPC: ${item.upc || '—'}</p>
+                            </div>
+                            ${fmtDod(item.dodDelta)}
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-2.5 border border-slate-200 text-center">
+                            <div>
+                                <span class="block text-[10px] uppercase text-slate-500 font-bold">Unit Cost</span>
+                                <span class="font-mono text-sm font-bold ${analysis.hasCost ? 'text-slate-800' : 'text-slate-400'}">${fmtMoney(item.cost)}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] uppercase text-slate-500 font-bold">Our Price</span>
+                                <span class="font-mono text-sm font-extrabold ${analysis.hasCurrentPrice ? 'text-slate-900' : 'text-slate-400'}">${fmtMoney(item.currentPrice)}</span>
+                                <span class="block text-[10px] font-mono text-slate-500">${analysis.currentMarginPct !== null ? analysis.currentMarginPct.toFixed(1) + '% GM' : '—'}</span>
+                            </div>
+                            <div>
+                                <span class="block text-[10px] uppercase text-slate-500 font-bold">Rec Target</span>
+                                <span class="font-mono text-sm font-extrabold ${analysis.recommendedPrice !== null ? 'text-blue-700' : 'text-slate-400'}">${fmtMoney(analysis.recommendedPrice)}</span>
+                                <span class="block text-[10px] font-mono text-emerald-600">${analysis.recommendedMarginPct !== null ? analysis.recommendedMarginPct.toFixed(1) + '% GM' : '—'}</span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-600">
+                            <span>SW: <strong class="text-slate-900">${fmtMoney(item.competitors?.safeway)}</strong></span>
+                            <span>WM: <strong class="text-slate-900">${fmtMoney(item.competitors?.walmart)}</strong></span>
+                            <span>TG: <strong class="text-slate-900">${fmtMoney(item.competitors?.target)}</strong></span>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
+                            <span class="px-2 py-1 rounded-md text-[11px] font-bold border ${analysis.statusStyle}">
+                                ${analysis.statusLabel}
+                            </span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" data-action="slip" data-id="${item.id}" class="px-3 py-1.5 rounded-lg bg-[#0F172A] text-white text-xs font-bold cursor-pointer">
+                                    Price Slip
+                                </button>
+                                <button type="button" data-action="edit" data-id="${item.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200 cursor-pointer">
+                                    Edit
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            function renderFloorsTab() {
+                const grid = document.getElementById('floorsCardsGrid');
+                grid.innerHTML = Object.entries(categoryFloors).map(([catName, data]) => `
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-extrabold text-sm text-slate-900">${catName}</h3>
+                            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-mono font-bold">Floor: ${data.minMargin}%</span>
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Minimum Gross Margin Floor (%)</label>
+                            <input type="number" min="1" max="95" step="1" data-floor-cat="${catName}" value="${data.minMargin}"
+                                class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono font-bold text-slate-900 focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            // =========================================================================
+            // 6. STAGING TABLE & IMPORT MODAL HANDLERS
+            // =========================================================================
+            function renderStagingTable() {
+                const section = document.getElementById('bulkPreviewSection');
+                const tbody = document.getElementById('bulkPreviewTableBody');
+                const badge = document.getElementById('bulkPreviewCountBadge');
+                const commitBtn = document.getElementById('commitStagedItemsBtn');
+
+                if (stagedRows.length === 0) {
+                    section.classList.add('hidden');
+                    commitBtn.disabled = true;
+                    return;
+                }
+
+                section.classList.remove('hidden');
+                commitBtn.disabled = false;
+                badge.textContent = `${stagedRows.length} item${stagedRows.length === 1 ? '' : 's'}`;
+
+                tbody.innerHTML = stagedRows.map((row, index) => {
+                    const hasCost = typeof row.cost === 'number' && row.cost > 0;
+                    const hasPrice = typeof row.currentPrice === 'number' && row.currentPrice > 0;
+                    const gmStr = (hasCost && hasPrice)
+                        ? `${(((row.currentPrice - row.cost) / row.currentPrice) * 100).toFixed(1)}%`
+                        : '—';
+
+                    const catOptions = Object.keys(categoryFloors).map(c =>
+                        `<option value="${c}" ${row.category === c ? 'selected' : ''}>${c}</option>`
+                    ).join('');
+
+                    return `
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-2 px-3">
+                                <input type="text" data-stage-idx="${index}" data-stage-field="name" value="${(row.name || '').replace(/"/g, '&quot;')}"
+                                    class="w-full min-w-[160px] bg-white border border-slate-200 rounded px-2 py-1 font-semibold text-slate-900 focus:outline-none focus:border-blue-500">
+                            </td>
+                            <td class="py-2 px-2.5">
+                                <input type="text" data-stage-idx="${index}" data-stage-field="size" value="${(row.size || '').replace(/"/g, '&quot;')}" placeholder="—"
+                                    class="w-20 bg-white border border-slate-200 rounded px-2 py-1 text-slate-700 focus:outline-none focus:border-blue-500">
+                            </td>
+                            <td class="py-2 px-2.5">
+                                <input type="text" data-stage-idx="${index}" data-stage-field="upc" value="${row.upc || ''}" placeholder="—"
+                                    class="w-32 bg-white border border-slate-200 rounded px-2 py-1 font-mono text-slate-800 focus:outline-none focus:border-blue-500">
+                            </td>
+                            <td class="py-2 px-2.5">
+                                <select data-stage-idx="${index}" data-stage-field="category"
+                                    class="bg-white border border-slate-200 rounded px-2 py-1 text-slate-800 font-medium focus:outline-none focus:border-blue-500">
+                                    ${catOptions}
+                                </select>
+                            </td>
+                            <td class="py-2 px-2.5">
+                                <input type="number" step="0.01" min="0" data-stage-idx="${index}" data-stage-field="cost" value="${hasCost ? row.cost.toFixed(2) : ''}" placeholder="—"
+                                    class="w-20 bg-white border border-slate-200 rounded px-2 py-1 font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500">
+                            </td>
+                            <td class="py-2 px-2.5">
+                                <input type="number" step="0.01" min="0" data-stage-idx="${index}" data-stage-field="currentPrice" value="${hasPrice ? row.currentPrice.toFixed(2) : ''}" placeholder="—"
+                                    class="w-20 bg-white border border-slate-200 rounded px-2 py-1 font-mono font-bold text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500">
+                            </td>
+                            <td class="py-2 px-2.5 text-right font-mono font-bold text-slate-600">
+                                ${gmStr}
+                            </td>
+                            <td class="py-2 px-2 text-center">
+                                <button type="button" data-stage-remove="${index}" class="text-slate-400 hover:text-rose-600 p-1 cursor-pointer">✕</button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+
+            // Open / Close Import Modal
+            document.getElementById('openBulkImportBtn').addEventListener('click', () => {
+                const modal = document.getElementById('bulkImportModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            });
+
+            function closeImportModal() {
+                const modal = document.getElementById('bulkImportModal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+            document.getElementById('closeBulkImportBtn').addEventListener('click', closeImportModal);
+            document.getElementById('cancelBulkImportBtn').addEventListener('click', closeImportModal);
+
+            // Global & Local Drag-and-Drop PDF Listeners
+            const globalOverlay = document.getElementById('globalPdfDropOverlay');
+            const pdfFileInput = document.getElementById('pdfFileInput');
+            let dragCounter = 0;
+
+            window.addEventListener('dragenter', (e) => {
+                if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+                    dragCounter++;
+                    globalOverlay.classList.remove('hidden');
+                    globalOverlay.classList.add('flex');
+                }
+            });
+
+            window.addEventListener('dragleave', () => {
+                dragCounter = Math.max(0, dragCounter - 1);
+                if (dragCounter === 0) {
+                    globalOverlay.classList.add('hidden');
+                    globalOverlay.classList.remove('flex');
+                }
+            });
+
+            window.addEventListener('dragover', (e) => e.preventDefault());
+
+            window.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                dragCounter = 0;
+                globalOverlay.classList.add('hidden');
+                globalOverlay.classList.remove('flex');
+
+                const file = e.dataTransfer?.files?.[0];
+                if (file) await handlePdfUpload(file);
+            });
+
+            document.getElementById('inlinePdfDropZone').addEventListener('click', () => pdfFileInput.click());
+            document.getElementById('modalPdfDropZone').addEventListener('click', () => pdfFileInput.click());
+
+            pdfFileInput.addEventListener('change', async (e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                    await handlePdfUpload(file);
+                    pdfFileInput.value = '';
+                }
+            });
+
+            document.getElementById('clearPasteTextareaBtn').addEventListener('click', () => {
+                document.getElementById('bulkPasteTextarea').value = '';
+                stagedRows = [];
+                renderStagingTable();
+            });
+
+            document.getElementById('parseLinesBtn').addEventListener('click', () => {
+                const text = document.getElementById('bulkPasteTextarea').value.trim();
+                if (!text) {
+                    showToast('Paste lines or drop a PDF first.', 'error');
+                    return;
+                }
+                stagedRows = parseInventoryLines(text);
+                renderStagingTable();
+                showToast(`Parsed ${stagedRows.length} items into staging table.`, 'success');
+            });
+
+            // Optional AI Structure Cleanup (Strictly no invented numbers)
+            document.getElementById('parseWithAiBtn').addEventListener('click', async () => {
+                const rawText = document.getElementById('bulkPasteTextarea').value.trim();
+                if (!rawText) {
+                    showToast('Paste text or drop a PDF first.', 'error');
+                    return;
+                }
+                if (!config.apiKey) {
+                    closeImportModal();
+                    switchTab('apiTab');
+                    document.getElementById('geminiApiKeyInput').focus();
+                    showToast('Enter your Gemini API Key first to use AI cleanup.', 'error');
+                    return;
+                }
+
+                const spinner = document.getElementById('aiParseSpinner');
+                spinner.classList.remove('hidden');
+
+                const prompt = `Clean and structure each retail product line from the raw text below.
+CRITICAL RULE: Do NOT guess, estimate, or invent any missing UPC, unit cost, or retail price. If a value is not explicitly stated in the text, return null for that field.
+If a case pack count and case cost are explicitly stated (e.g. 24/16oz and $27.60), divide case cost by pack count for unit cost.
+Return ONLY a valid JSON array with no markdown fences:
+[{"name": string, "size": string, "upc": string|null, "cost": number|null, "currentPrice": number|null}]
+
+RAW TEXT:
+${rawText}`;
+
+                try {
+                    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
+                    const res = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            generationConfig: { temperature: 0.0 }
+                        })
+                    });
+
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const data = await res.json();
+                    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                    const jsonMatch = text.match(/\[[\s\S]*\]/);
+                    if (!jsonMatch) throw new Error('Could not parse AI response.');
+
+                    const cleaned = JSON.parse(jsonMatch[0]);
+                    stagedRows = cleaned.map((it, idx) => {
+                        const cat = classifyCategory(`${it.name || ''} ${it.size || ''}`);
+                        return {
+                            tempId: 'ai-' + Date.now() + '-' + idx,
+                            name: (it.name || '').trim(),
+                            size: (it.size || '').trim(),
+                            upc: formatUpc(it.upc || ''),
+                            category: cat,
+                            cost: typeof it.cost === 'number' && it.cost > 0 ? +it.cost.toFixed(2) : null,
+                            currentPrice: typeof it.currentPrice === 'number' && it.currentPrice > 0 ? +it.currentPrice.toFixed(2) : null,
+                            minMarginPct: categoryFloors[cat]?.minMargin ?? config.defaultMinMargin,
+                            offset: config.defaultOffset ?? 0.04
+                        };
+                    }).filter(r => r.name);
+
+                    renderStagingTable();
+                    showToast(`Cleaned ${stagedRows.length} items (missing values kept blank).`, 'success');
+                } catch (err) {
+                    showToast(`AI Cleanup error: ${err.message}`, 'error');
+                } finally {
+                    spinner.classList.add('hidden');
+                }
+            });
+
+            document.getElementById('bulkPreviewTableBody').addEventListener('input', (e) => {
+                const idx = e.target.dataset.stageIdx;
+                const field = e.target.dataset.stageField;
+                if (idx === undefined || !field) return;
+                const row = stagedRows[Number(idx)];
+                if (!row) return;
+
+                if (field === 'cost' || field === 'currentPrice') {
+                    const val = parseFloat(e.target.value);
+                    row[field] = (!isNaN(val) && val > 0) ? +val.toFixed(2) : null;
+                    renderStagingTable();
+                } else if (field === 'category') {
+                    row.category = e.target.value;
+                    row.minMarginPct = categoryFloors[row.category]?.minMargin ?? config.defaultMinMargin;
+                } else {
+                    row[field] = e.target.value;
+                }
+            });
+
+            document.getElementById('bulkPreviewTableBody').addEventListener('click', (e) => {
+                const remIdx = e.target.dataset.stageRemove;
+                if (remIdx !== undefined) {
+                    stagedRows.splice(Number(remIdx), 1);
+                    renderStagingTable();
+                }
+            });
+
+            document.getElementById('commitStagedItemsBtn').addEventListener('click', () => {
+                if (stagedRows.length === 0) return;
+                const mode = document.querySelector('input[name="compileMode"]:checked')?.value || 'merge';
+
+                const newItems = stagedRows.map((row, idx) => ({
+                    id: 'sku-' + Date.now() + '-' + idx,
+                    name: row.name,
+                    size: row.size || '',
+                    upc: row.upc || '',
+                    category: row.category || 'General Grocery',
+                    cost: typeof row.cost === 'number' && row.cost > 0 ? row.cost : null,
+                    currentPrice: typeof row.currentPrice === 'number' && row.currentPrice > 0 ? row.currentPrice : null,
+                    minMarginPct: Number(row.minMarginPct) || 35,
+                    offset: config.defaultOffset ?? 0.04,
+                    competitors: { safeway: null, walmart: null, target: null },
+                    dodDelta: null,
+                    promoNote: '',
+                    lastChecked: null
+                }));
+
+                if (mode === 'replace') {
+                    items = newItems;
+                } else {
+                    newItems.forEach(ni => {
+                        const cleanUpc = (ni.upc || '').replace(/\D/g, '');
+                        const existingIdx = items.findIndex(c => {
+                            const cUpc = (c.upc || '').replace(/\D/g, '');
+                            if (cleanUpc && cUpc === cleanUpc) return true;
+                            return c.name.toLowerCase() === ni.name.toLowerCase();
+                        });
+
+                        if (existingIdx !== -1) {
+                            const old = items[existingIdx];
+                            items[existingIdx] = {
+                                ...old,
+                                name: ni.name || old.name,
+                                size: ni.size || old.size,
+                                upc: ni.upc || old.upc,
+                                category: ni.category || old.category,
+                                cost: ni.cost !== null ? ni.cost : old.cost,
+                                currentPrice: ni.currentPrice !== null ? ni.currentPrice : old.currentPrice
+                            };
+                        } else {
+                            items.unshift(ni);
+                        }
+                    });
+                }
+
+                saveCatalog();
+                renderDashboard();
+                stagedRows = [];
+                renderStagingTable();
+                document.getElementById('bulkPasteTextarea').value = '';
+                closeImportModal();
+                showToast(`Added ${newItems.length} items to your catalog.`, 'success');
+            });
+
+            // =========================================================================
+            // 7. LIVE GEMINI API + GOOGLE SEARCH GROUNDING (STRICTLY NULL ON MISS)
+            // =========================================================================
+            async function runLivePriceCheck() {
+                if (!config.apiKey || !config.apiKey.trim()) {
+                    switchTab('apiTab');
+                    document.getElementById('geminiApiKeyInput').focus();
+                    showToast('Configure your Gemini API Key first to pull live retailer prices.', 'error');
+                    return;
+                }
+
+                if (items.length === 0) {
+                    showToast('Your catalog is empty. Import a PDF or add items first.', 'error');
+                    return;
+                }
+
+                const runBtn = document.getElementById('runLiveCheckBtn');
+                const spinner = document.getElementById('liveCheckSpinner');
+                const icon = document.getElementById('liveCheckIcon');
+                const banner = document.getElementById('aiProgressBanner');
+                const subText = document.getElementById('aiProgressSub');
+                const countBadge = document.getElementById('aiProgressCount');
+
+                runBtn.disabled = true;
+                spinner.classList.remove('hidden');
+                icon.classList.add('hidden');
+                banner.classList.remove('hidden');
+
+                let checkedCount = 0;
+                const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+                for (let i = 0; i < items.length; i++) {
+                    const item = items[i];
+                    countBadge.textContent = `${i + 1} / ${items.length}`;
+                    subText.textContent = `Searching Safeway, Walmart & Target in ZIP ${config.zipCode} for "${item.name} ${item.size}"...`;
+
+                    const prevAnalysis = analyzeItem(item);
+                    const oldLowest = prevAnalysis.lowestComp ? prevAnalysis.lowestComp.price : null;
+
+                    const prompt = `Search for the current single-unit retail shelf/online price in ZIP code ${config.zipCode} at Safeway, Walmart, and Target for this exact retail product:
+Product: ${item.name}
+Size: ${item.size || 'Standard single unit'}
+UPC: ${item.upc || 'Not provided'}
+
+CRITICAL RULE: Only return a numeric price if you find a verified listing for that exact retailer and item size. If a retailer does not carry it or you cannot verify an exact price, return null for that retailer. Never guess or estimate.
+Return ONLY valid JSON with no markdown fences:
+{
+  "safeway": number or null,
+  "walmart": number or null,
+  "target": number or null,
+  "promoNote": "short verified deal note or empty string"
+}`;
+
+                    try {
+                        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
+                        const response = await fetch(endpoint, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                contents: [{ parts: [{ text: prompt }] }],
+                                tools: [{ google_search: {} }],
+                                generationConfig: { temperature: 0.0 }
+                            })
+                        });
+
+                        if (!response.ok) {
+                            const errData = await response.json().catch(() => ({}));
+                            throw new Error(errData.error?.message || `HTTP ${response.status}`);
+                        }
+
+                        const data = await response.json();
+                        const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+
+                        if (jsonMatch) {
+                            const parsed = JSON.parse(jsonMatch[0]);
+                            item.competitors = {
+                                safeway: (typeof parsed.safeway === 'number' && parsed.safeway > 0) ? +parsed.safeway.toFixed(2) : null,
+                                walmart: (typeof parsed.walmart === 'number' && parsed.walmart > 0) ? +parsed.walmart.toFixed(2) : null,
+                                target: (typeof parsed.target === 'number' && parsed.target > 0) ? +parsed.target.toFixed(2) : null
+                            };
+                            item.promoNote = typeof parsed.promoNote === 'string' ? parsed.promoNote.trim() : '';
+
+                            const newAnalysis = analyzeItem(item);
+                            const newLowest = newAnalysis.lowestComp ? newAnalysis.lowestComp.price : null;
+                            if (oldLowest !== null && newLowest !== null) {
+                                item.dodDelta = +(newLowest - oldLowest).toFixed(2);
+                            } else {
+                                item.dodDelta = null;
+                            }
+                            item.lastChecked = `Checked ${nowTime}`;
+                            checkedCount++;
+                        }
+                    } catch (err) {
+                        showToast(`API Error on ${item.name}: ${err.message}`, 'error');
+                        break;
+                    }
+                }
+
+                saveCatalog();
+                renderDashboard();
+
+                runBtn.disabled = false;
+                spinner.classList.add('hidden');
+                icon.classList.remove('hidden');
+                banner.classList.add('hidden');
+
+                if (checkedCount > 0) {
+                    showToast(`Live price check completed for ${checkedCount} item${checkedCount === 1 ? '' : 's'}.`, 'success');
+                }
+            }
+
+            // =========================================================================
+            // 8. PRICE CHANGE REQUEST PDF SLIP MODAL & PHOTO ATTACHMENT
+            // =========================================================================
+            function openPriceSlipModal(itemId) {
+                const item = items.find(x => x.id === itemId);
+                if (!item) return;
+                activeSlipItemId = itemId;
+                slipAttachedPhoto = null;
+
+                document.getElementById('slipPhotoPreview').classList.add('hidden');
+                document.getElementById('slipRemovePhotoBtn').classList.add('hidden');
+                document.getElementById('slipPhotoBtnLabel').textContent = 'Attach Shelf Photo (Optional)';
+
+                const analysis = analyzeItem(item);
+                const todayStr = new Date().toLocaleDateString('en-US');
+
+                document.getElementById('slipDateDisplay').textContent = `Date: ${todayStr}`;
+                document.getElementById('slipProductName').value = item.name;
+                document.getElementById('slipSize').value = item.size || '';
+                document.getElementById('slipQuantity').value = '';
+                document.getElementById('slipUpc').value = item.upc || '';
+                document.getElementById('slipCurrentPrice').value = item.currentPrice !== null ? `$${item.currentPrice.toFixed(2)}` : '';
+                document.getElementById('slipNewPrice').value = analysis.recommendedPrice !== null ? `$${analysis.recommendedPrice.toFixed(2)}` : '';
+                document.getElementById('slipRequestedBy').value = config.requesterName || '';
+                document.getElementById('slipAccountingEmail').value = config.accountingEmail || '';
+
+                if (analysis.lowestComp && analysis.recommendedPrice !== null) {
+                    document.getElementById('slipReason').value = `Lowest verified retailer (${analysis.lowestComp.name}) is $${analysis.lowestComp.price.toFixed(2)}. Target price: $${analysis.recommendedPrice.toFixed(2)}.`;
+                } else {
+                    document.getElementById('slipReason').value = '';
+                }
+
+                const modal = document.getElementById('slipModal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            document.getElementById('slipAddPhotoBtn').addEventListener('click', () => {
+                document.getElementById('slipPhotoInput').click();
+            });
+
+            document.getElementById('slipPhotoInput').addEventListener('change', (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const maxD = 1000;
+                        let w = img.width, h = img.height;
+                        if (w > maxD || h > maxD) {
+                            if (w > h) { h = Math.round((h * maxD) / w); w = maxD; }
+                            else { w = Math.round((w * maxD) / h); h = maxD; }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        slipAttachedPhoto = { dataUrl: canvas.toDataURL('image/jpeg', 0.85), w, h };
+
+                        const prev = document.getElementById('slipPhotoPreview');
+                        prev.src = slipAttachedPhoto.dataUrl;
+                        prev.classList.remove('hidden');
+                        document.getElementById('slipRemovePhotoBtn').classList.remove('hidden');
+                        document.getElementById('slipPhotoBtnLabel').textContent = 'Replace Photo';
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+
+            document.getElementById('slipRemovePhotoBtn').addEventListener('click', () => {
+                slipAttachedPhoto = null;
+                document.getElementById('slipPhotoPreview').classList.add('hidden');
+                document.getElementById('slipRemovePhotoBtn').classList.add('hidden');
+                document.getElementById('slipPhotoBtnLabel').textContent = 'Attach Shelf Photo (Optional)';
+            });
+
+            document.getElementById('downloadSlipPdfBtn').addEventListener('click', () => {
+                if (!window.jspdf || !window.jspdf.jsPDF) return;
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+
+                const product = document.getElementById('slipProductName').value.trim();
+                const size = document.getElementById('slipSize').value.trim();
+                const qty = document.getElementById('slipQuantity').value.trim();
+                const upc = document.getElementById('slipUpc').value.trim();
+                const curPrice = document.getElementById('slipCurrentPrice').value.trim();
+                const newPrice = document.getElementById('slipNewPrice').value.trim();
+                const reason = document.getElementById('slipReason').value.trim();
+                const reqBy = document.getElementById('slipRequestedBy').value.trim();
+                const accEmail = document.getElementById('slipAccountingEmail').value.trim();
+                const dateStr = new Date().toLocaleDateString('en-US');
+
+                config.requesterName = reqBy;
+                config.accountingEmail = accEmail;
+                saveConfig();
+
+                const pageW = doc.internal.pageSize.getWidth();
+                const margin = 18;
+                const w = pageW - margin * 2;
+                let y = 18;
+
+                doc.setFillColor(15, 23, 42);
+                doc.roundedRect(margin, y, w, 16, 2, 2, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(15);
+                doc.text('PRICE CHANGE REQUEST', pageW / 2, y + 10.5, { align: 'center' });
+                y += 22;
+
+                doc.setTextColor(15, 23, 42);
+                doc.setFontSize(10);
+                doc.text('MINI MART  |  Submit completed form to Accounting', margin, y);
+                doc.text(`Date: ${dateStr}`, pageW - margin, y, { align: 'right' });
+                y += 4;
+                doc.setDrawColor(203, 213, 225);
+                doc.line(margin, y, pageW - margin, y);
+                y += 10;
+
+                function drawLineField(label, val, x, curY, fieldW) {
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(9);
+                    doc.setTextColor(71, 85, 105);
+                    doc.text(label.toUpperCase(), x, curY);
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(11.5);
+                    doc.setTextColor(15, 23, 42);
+                    doc.text(val || '', x + 2, curY + 8);
+                    doc.setDrawColor(100, 116, 139);
+                    doc.line(x, curY + 10.5, x + fieldW, curY + 10.5);
+                }
+
+                drawLineField('Full Product Name', product, margin, y, w);
+                y += 19;
+                drawLineField('Weight / Size', size, margin, y, (w - 10) / 2);
+                drawLineField('Quantity of Item', qty, margin + (w - 10) / 2 + 10, y, (w - 10) / 2);
+                y += 19;
+                drawLineField('Full 12-Digit SKU / UPC Number', upc, margin, y, w);
+                y += 19;
+                drawLineField('Current Register Price', curPrice, margin, y, (w - 10) / 2);
+                drawLineField('Actual Retail Price', newPrice, margin + (w - 10) / 2 + 10, y, (w - 10) / 2);
+                y += 19;
+
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(9);
+                doc.setTextColor(71, 85, 105);
+                doc.text('PRICING NOTES', margin, y);
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(10.5);
+                doc.setTextColor(15, 23, 42);
+                const lines = doc.splitTextToSize(reason || '', w - 4);
+                doc.text(lines, margin + 2, y + 7);
+                doc.line(margin, y + 18, pageW - margin, y + 18);
+                y += 26;
+
+                drawLineField('Requested By', reqBy, margin, y, (w - 10) / 2);
+                drawLineField('Date', dateStr, margin + (w - 10) / 2 + 10, y, (w - 10) / 2);
+                y += 22;
+
+                if (slipAttachedPhoto) {
+                    const maxH = 60;
+                    const aspect = slipAttachedPhoto.w / slipAttachedPhoto.h;
+                    let rw = w, rh = rw / aspect;
+                    if (rh > maxH) { rh = maxH; rw = rh * aspect; }
+                    doc.addImage(slipAttachedPhoto.dataUrl, 'JPEG', margin + (w - rw) / 2, y, rw, rh);
+                }
+
+                const cleanProd = (product || 'Item').replace(/[^a-zA-Z0-9]+/g, '_');
+                const filename = `Price_Change_${cleanProd}_${dateStr.replace(/\//g, '-')}.pdf`;
+                doc.save(filename);
+
+                if (accEmail) {
+                    const subj = encodeURIComponent(`Price Change Request: ${product}`);
+                    const body = encodeURIComponent(`Mini Mart Price Change Request\nProduct: ${product}\nUPC: ${upc}\nCurrent Price: ${curPrice}\nActual Retail Price: ${newPrice}\nNotes: ${reason}\nRequested by: ${reqBy}`);
+                    setTimeout(() => { window.location.href = `mailto:${encodeURIComponent(accEmail)}?subject=${subj}&body=${body}`; }, 500);
+                }
+                showToast(`Exported "${filename}"`, 'success');
+            });
+
+            document.getElementById('applyPriceToCatalogBtn').addEventListener('click', () => {
+                if (!activeSlipItemId) return;
+                const item = items.find(x => x.id === activeSlipItemId);
+                if (!item) return;
+                const parsed = parseFloat(document.getElementById('slipNewPrice').value.replace(/[^0-9.]/g, ''));
+                if (!isNaN(parsed) && parsed > 0) {
+                    item.currentPrice = +parsed.toFixed(2);
+                    saveCatalog();
+                    renderDashboard();
+                    document.getElementById('slipModal').classList.add('hidden');
+                    document.getElementById('slipModal').classList.remove('flex');
+                    showToast(`Updated store price to $${item.currentPrice.toFixed(2)}`, 'success');
+                }
+            });
+
+            // =========================================================================
+            // 9. SINGLE ITEM MODAL, BACKUP EXPORT/IMPORT & EVENT WIRING
+            // =========================================================================
+            function openItemModal(itemId = null) {
+                const modal = document.getElementById('itemModal');
+                const title = document.getElementById('itemModalTitle');
+                document.getElementById('itemForm').reset();
+
+                if (itemId) {
+                    const item = items.find(x => x.id === itemId);
+                    if (!item) return;
+                    title.textContent = 'Edit Catalog Item';
+                    document.getElementById('editItemId').value = item.id;
+                    document.getElementById('formProductName').value = item.name;
+                    document.getElementById('formSize').value = item.size || '';
+                    document.getElementById('formCategory').value = item.category || 'General Grocery';
+                    document.getElementById('formUpc').value = item.upc || '';
+                    document.getElementById('formCost').value = item.cost !== null ? item.cost : '';
+                    document.getElementById('formCurrentPrice').value = item.currentPrice !== null ? item.currentPrice : '';
+                    document.getElementById('formMinMargin').value = item.minMarginPct;
+                    document.getElementById('formOffset').value = item.offset;
+                    document.getElementById('formSafeway').value = item.competitors?.safeway !== null ? item.competitors.safeway : '';
+                    document.getElementById('formWalmart').value = item.competitors?.walmart !== null ? item.competitors.walmart : '';
+                    document.getElementById('formTarget').value = item.competitors?.target !== null ? item.competitors.target : '';
+                    document.getElementById('formPromoNote').value = item.promoNote || '';
+                } else {
+                    title.textContent = 'Add Catalog Item';
+                    document.getElementById('editItemId').value = '';
+                    document.getElementById('formMinMargin').value = config.defaultMinMargin;
+                    document.getElementById('formOffset').value = config.defaultOffset;
+                }
+
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            document.getElementById('itemForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const editId = document.getElementById('editItemId').value;
+                const costVal = parseFloat(document.getElementById('formCost').value);
+                const priceVal = parseFloat(document.getElementById('formCurrentPrice').value);
+                const swVal = parseFloat(document.getElementById('formSafeway').value);
+                const wmVal = parseFloat(document.getElementById('formWalmart').value);
+                const tgVal = parseFloat(document.getElementById('formTarget').value);
+
+                const payload = {
+                    id: editId || 'sku-' + Date.now(),
+                    name: document.getElementById('formProductName').value.trim(),
+                    size: document.getElementById('formSize').value.trim(),
+                    category: document.getElementById('formCategory').value,
+                    upc: document.getElementById('formUpc').value.trim(),
+                    cost: (!isNaN(costVal) && costVal > 0) ? +costVal.toFixed(2) : null,
+                    currentPrice: (!isNaN(priceVal) && priceVal > 0) ? +priceVal.toFixed(2) : null,
+                    minMarginPct: parseFloat(document.getElementById('formMinMargin').value) || 35,
+                    offset: parseFloat(document.getElementById('formOffset').value) ?? 0.04,
+                    competitors: {
+                        safeway: (!isNaN(swVal) && swVal > 0) ? +swVal.toFixed(2) : null,
+                        walmart: (!isNaN(wmVal) && wmVal > 0) ? +wmVal.toFixed(2) : null,
+                        target: (!isNaN(tgVal) && tgVal > 0) ? +tgVal.toFixed(2) : null
+                    },
+                    promoNote: document.getElementById('formPromoNote').value.trim(),
+                    dodDelta: null,
+                    lastChecked: (swVal > 0 || wmVal > 0 || tgVal > 0) ? 'Manual Entry' : null
+                };
+
+                if (editId) {
+                    const idx = items.findIndex(x => x.id === editId);
+                    if (idx !== -1) {
+                        payload.dodDelta = items[idx].dodDelta;
+                        items[idx] = payload;
+                    }
+                    showToast(`Updated "${payload.name}"`, 'success');
+                } else {
+                    items.unshift(payload);
+                    showToast(`Added "${payload.name}"`, 'success');
+                }
+
+                saveCatalog();
+                renderDashboard();
+                document.getElementById('itemModal').classList.add('hidden');
+                document.getElementById('itemModal').classList.remove('flex');
+            });
+
+            // Export CSV & JSON Backup
+            document.getElementById('exportCsvBtn').addEventListener('click', () => {
+                if (items.length === 0) { showToast('Catalog is empty.', 'error'); return; }
+                const headers = ['ProductName', 'Size', 'UPC', 'Category', 'MerchantUnitCost', 'CurrentPrice', 'Safeway', 'Walmart', 'Target', 'RecommendedPrice'];
+                const rows = items.map(item => {
+                    const a = analyzeItem(item);
+                    return [
+                        `"${(item.name || '').replace(/"/g, '""')}"`,
+                        `"${(item.size || '').replace(/"/g, '""')}"`,
+                        `"${(item.upc || '').replace(/"/g, '""')}"`,
+                        `"${(item.category || '').replace(/"/g, '""')}"`,
+                        item.cost !== null ? item.cost.toFixed(2) : '',
+                        item.currentPrice !== null ? item.currentPrice.toFixed(2) : '',
+                        item.competitors?.safeway !== null ? item.competitors.safeway.toFixed(2) : '',
+                        item.competitors?.walmart !== null ? item.competitors.walmart.toFixed(2) : '',
+                        item.competitors?.target !== null ? item.competitors.target.toFixed(2) : '',
+                        a.recommendedPrice !== null ? a.recommendedPrice.toFixed(2) : ''
+                    ].join(',');
+                });
+                const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `MiniMart_Catalog_${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+
+            document.getElementById('exportJsonBtn').addEventListener('click', () => {
+                const blob = new Blob([JSON.stringify({ items, categoryFloors }, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `MiniMart_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+
+            document.getElementById('importJsonBtn').addEventListener('click', () => document.getElementById('jsonFileInput').click());
+            document.getElementById('jsonFileInput').addEventListener('change', (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    try {
+                        const data = JSON.parse(ev.target.result);
+                        if (Array.isArray(data.items)) {
+                            items = data.items;
+                            saveCatalog();
+                            renderDashboard();
+                            showToast(`Restored ${items.length} items from backup.`, 'success');
+                        }
+                    } catch (err) {
+                        showToast('Invalid JSON backup file.', 'error');
+                    }
+                };
+                reader.readAsText(file);
+            });
+
+            // Clear All Catalog Confirmation Modal
+            document.getElementById('clearAllCatalogBtn').addEventListener('click', () => {
+                document.getElementById('confirmClearModal').classList.remove('hidden');
+                document.getElementById('confirmClearModal').classList.add('flex');
+            });
+            document.getElementById('cancelClearBtn').addEventListener('click', () => {
+                document.getElementById('confirmClearModal').classList.add('hidden');
+                document.getElementById('confirmClearModal').classList.remove('flex');
+            });
+            document.getElementById('confirmClearBtn').addEventListener('click', () => {
+                items = [];
+                saveCatalog();
+                renderDashboard();
+                document.getElementById('confirmClearModal').classList.add('hidden');
+                document.getElementById('confirmClearModal').classList.remove('flex');
+                showToast('Catalog cleared.');
+            });
+
+            // Category Floors Editor
+            document.getElementById('floorsCardsGrid').addEventListener('input', (e) => {
+                const cat = e.target.dataset.floorCat;
+                if (!cat || !categoryFloors[cat]) return;
+                const val = parseFloat(e.target.value);
+                if (!isNaN(val) && val >= 1 && val <= 95) {
+                    categoryFloors[cat].minMargin = val;
+                    items.forEach(it => { if (it.category === cat) it.minMarginPct = val; });
+                    saveFloors();
+                    saveCatalog();
+                    renderFloorsTab();
+                    renderDashboard();
+                }
+            });
+
+            // Tabs & Filter Pills
+            function switchTab(targetTabId) {
+                document.querySelectorAll('.tab-btn').forEach(btn => {
+                    const isTarget = btn.dataset.tab === targetTabId;
+                    btn.className = isTarget
+                        ? 'tab-btn active px-4 py-2 rounded-xl text-sm font-bold bg-[#0F172A] text-white shadow-sm transition cursor-pointer'
+                        : 'tab-btn px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 transition cursor-pointer';
+                });
+                document.getElementById('catalogTab').classList.toggle('hidden', targetTabId !== 'catalogTab');
+                document.getElementById('floorsTab').classList.toggle('hidden', targetTabId !== 'floorsTab');
+                document.getElementById('apiTab').classList.toggle('hidden', targetTabId !== 'apiTab');
+            }
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+            });
+
+            document.getElementById('filterPillsContainer').addEventListener('click', (e) => {
+                const pill = e.target.closest('.filter-pill');
+                if (!pill) return;
+                activeFilter = pill.dataset.filter;
+                document.querySelectorAll('.filter-pill').forEach(p => {
+                    p.className = p.dataset.filter === activeFilter
+                        ? 'filter-pill active px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0F172A] text-white transition cursor-pointer'
+                        : 'filter-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 transition cursor-pointer';
+                });
+                renderDashboard();
+            });
+
+            // Row Actions
+            document.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-action]');
+                if (!btn) return;
+                const action = btn.dataset.action;
+                const id = btn.dataset.id;
+                if (action === 'slip') openPriceSlipModal(id);
+                if (action === 'edit') openItemModal(id);
+                if (action === 'delete') {
+                    items = items.filter(x => x.id !== id);
+                    saveCatalog();
+                    renderDashboard();
+                    showToast('Item deleted.');
+                }
+            });
+
+            document.getElementById('runLiveCheckBtn').addEventListener('click', runLivePriceCheck);
+            document.getElementById('openAddModalBtn').addEventListener('click', () => openItemModal(null));
+            document.getElementById('closeItemModalBtn').addEventListener('click', () => {
+                document.getElementById('itemModal').classList.add('hidden');
+                document.getElementById('itemModal').classList.remove('flex');
+            });
+            document.getElementById('cancelItemModalBtn').addEventListener('click', () => {
+                document.getElementById('itemModal').classList.add('hidden');
+                document.getElementById('itemModal').classList.remove('flex');
+            });
+            document.getElementById('closeSlipModalBtn').addEventListener('click', () => {
+                document.getElementById('slipModal').classList.add('hidden');
+                document.getElementById('slipModal').classList.remove('flex');
+            });
+
+            searchInput.addEventListener('input', renderDashboard);
+
+            document.getElementById('quickOffsetInput').addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (!isNaN(val) && val >= 0) {
+                    config.defaultOffset = val;
+                    document.getElementById('defaultOffsetInput').value = val;
+                    saveConfig();
+                    renderDashboard();
+                }
+            });
+
+            document.getElementById('toggleApiKeyVisBtn').addEventListener('click', (e) => {
+                const inp = document.getElementById('geminiApiKeyInput');
+                const isPass = inp.type === 'password';
+                inp.type = isPass ? 'text' : 'password';
+                e.target.textContent = isPass ? 'Hide' : 'Show';
+            });
+
+            document.getElementById('saveApiSettingsBtn').addEventListener('click', () => {
+                config.apiKey = document.getElementById('geminiApiKeyInput').value.trim();
+                config.zipCode = document.getElementById('storeZipInput').value.trim() || '96001';
+                config.model = document.getElementById('geminiModelSelect').value;
+                config.defaultOffset = parseFloat(document.getElementById('defaultOffsetInput').value) ?? 0.04;
+                config.defaultMinMargin = parseFloat(document.getElementById('defaultMinMarginInput').value) || 35;
+
+                document.getElementById('quickOffsetInput').value = config.defaultOffset;
+                document.getElementById('headerZipBadge').textContent = `ZIP: ${config.zipCode}`;
+                saveConfig();
+                const badge = document.getElementById('settingsSavedBadge');
+                badge.classList.remove('hidden');
+                setTimeout(() => badge.classList.add('hidden'), 2500);
+                renderDashboard();
+                showToast('Configuration saved.', 'success');
+            });
+
+            // Boot Application (Starts completely empty)
+            loadState();
+            document.getElementById('geminiApiKeyInput').value = config.apiKey || '';
+            document.getElementById('storeZipInput').value = config.zipCode || '96001';
+            document.getElementById('geminiModelSelect').value = config.model || 'gemini-2.5-flash';
+            document.getElementById('defaultOffsetInput').value = config.defaultOffset ?? 0.04;
+            document.getElementById('quickOffsetInput').value = config.defaultOffset ?? 0.04;
+            document.getElementById('defaultMinMarginInput').value = config.defaultMinMargin ?? 35;
+            document.getElementById('headerZipBadge').textContent = `ZIP: ${config.zipCode}`;
+
+            renderFloorsTab();
+            renderDashboard();
+        })();
+    </script>
+</body>
+</html>
