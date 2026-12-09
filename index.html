@@ -70,7 +70,7 @@
             <div class="rounded-2xl bg-slate-950/70 border border-slate-800 p-4 space-y-1.5">
                 <div class="flex items-center justify-between gap-2">
                     <p class="text-sm font-semibold text-slate-100">Inject your Gemini API Key to unlock the tool</p>
-                    <span id="engineModelBadge" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">gemini-4-hydrogen</span>
+                    <span id="engineModelBadge" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">gemini-2.0-flash</span>
                 </div>
                 <p class="text-xs text-slate-400 leading-relaxed">
                     The catalog, PDF extractor, and live retailer price intelligence remain locked until you paste your API key and turn on the engine.
@@ -473,7 +473,7 @@
                             </label>
                             <select id="geminiModelSelect"
                                 class="w-full bg-slate-50 border border-slate-300 focus:border-blue-500 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none">
-                                <option value="gemini-4-hydrogen">gemini-4-hydrogen (Recommended)</option>
+                                <option value="gemini-2.0-flash">gemini-2.0-flash (Recommended)</option>
                                 <option value="gemini-2.5-flash">gemini-2.5-flash</option>
                                 <option value="gemini-2.5-pro">gemini-2.5-pro</option>
                             </select>
@@ -921,8 +921,8 @@
             let config = {
                 apiKey: '',
                 zipCode: '96001',
-                model: 'gemini-4-hydrogen',
-                h4DefaultApplied: false,
+                model: 'gemini-2.0-flash',
+                flash20DefaultApplied: false,
                 defaultOffset: 0.04,
                 defaultMinMargin: 35,
                 requesterName: '',
@@ -943,9 +943,9 @@
                 try {
                     const savedCfg = localStorage.getItem(STORAGE_KEY_CONFIG);
                     if (savedCfg) config = { ...config, ...JSON.parse(savedCfg) };
-                    if (!config.h4DefaultApplied) {
-                        config.model = 'gemini-4-hydrogen';
-                        config.h4DefaultApplied = true;
+                    if (!config.flash20DefaultApplied || config.model === 'gemini-4-hydrogen') {
+                        config.model = 'gemini-2.0-flash';
+                        config.flash20DefaultApplied = true;
                     }
 
                     const savedFloors = localStorage.getItem(STORAGE_KEY_FLOORS);
@@ -1415,6 +1415,10 @@ Return ONLY a valid JSON array with no markdown fences:
                 }, 3600);
             }
 
+            function escHtml(str) {
+                return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            }
+
             function fmtMoney(val) {
                 return (typeof val === 'number' && !isNaN(val) && val > 0) ? `$${val.toFixed(2)}` : '—';
             }
@@ -1562,6 +1566,7 @@ Return ONLY a valid JSON array with no markdown fences:
                                 <span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${analysis.statusStyle}">
                                     ${analysis.statusLabel}
                                 </span>
+                                ${item.marginAnalysis ? `<div class="mt-1 text-[11px] text-slate-500 leading-snug max-w-[260px]">${escHtml(item.marginAnalysis)}</div>` : ''}
                             </td>
                             <td class="py-3.5 px-4 text-right">
                                 <div class="inline-flex items-center justify-end gap-1.5">
@@ -1621,6 +1626,7 @@ Return ONLY a valid JSON array with no markdown fences:
                             <span>WM: <strong class="text-slate-900">${fmtMoney(item.competitors?.walmart)}</strong></span>
                             <span>TG: <strong class="text-slate-900">${fmtMoney(item.competitors?.target)}</strong></span>
                         </div>
+                        ${item.marginAnalysis ? `<p class="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 leading-snug">${escHtml(item.marginAnalysis)}</p>` : ''}
 
                         <div class="flex items-center justify-between pt-2 border-t border-slate-100 gap-2">
                             <span class="px-2 py-1 rounded-md text-[11px] font-bold border ${analysis.statusStyle}">
@@ -1986,74 +1992,106 @@ ${rawText}`;
                 banner.classList.remove('hidden');
 
                 let checkedCount = 0;
+                let completedCount = 0;
+                let abortedError = null;
                 const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                const flashModel = 'gemini-2.0-flash';
+                const offsetVal = Number(config.defaultOffset ?? 0.04).toFixed(2);
+                const concurrency = Math.min(4, items.length);
+                let cursor = 0;
 
-                for (let i = 0; i < items.length; i++) {
-                    const item = items[i];
-                    countBadge.textContent = `${i + 1} / ${items.length}`;
-                    subText.textContent = `Searching Safeway, Walmart & Target in ZIP ${config.zipCode} for "${item.name} ${item.size}"...`;
-
+                async function processItem(item) {
                     const prevAnalysis = analyzeItem(item);
                     const oldLowest = prevAnalysis.lowestComp ? prevAnalysis.lowestComp.price : null;
+                    const costStr = (typeof item.cost === 'number' && item.cost > 0) ? `$${item.cost.toFixed(2)}` : 'Unknown';
+                    const storeStr = (typeof item.currentPrice === 'number' && item.currentPrice > 0) ? `$${item.currentPrice.toFixed(2)}` : 'Unset';
+                    const floorPct = Number(item.minMarginPct) || 35;
 
                     const prompt = `Search for the current single-unit retail shelf/online price in ZIP code ${config.zipCode} at Safeway, Walmart, and Target for this exact retail product:
 Product: ${item.name}
 Size: ${item.size || 'Standard single unit'}
 UPC: ${item.upc || 'Not provided'}
+Merchant Unit Cost: ${costStr}
+Current Store Price: ${storeStr}
+Min Gross Margin Floor: ${floorPct}%
+Target Undercut Offset: $${offsetVal}
 
-CRITICAL RULE: Only return a numeric price if you find a verified listing for that exact retailer and item size. If a retailer does not carry it or you cannot verify an exact price, return null for that retailer. Never guess or estimate.
-Return ONLY valid JSON with no markdown fences:
+CRITICAL RULES:
+1. Only return a numeric price if you find a verified listing for that exact retailer and item size. If a retailer does not carry it or you cannot verify an exact price, return null. Never guess competitor prices.
+2. After compiling the competitor prices and the Merchant Unit Cost, calculate the final recommended price (lowest verified competitor minus $${offsetVal}, clamped up to the ${floorPct}% margin floor cost/(1-${floorPct}/100) if needed) and projected Gross Margin (%) in "marginAnalysis".
+3. Return ONLY valid JSON with no markdown fences:
 {
   "safeway": number or null,
   "walmart": number or null,
   "target": number or null,
-  "promoNote": "short verified deal note or empty string"
+  "promoNote": "short verified deal note or empty string",
+  "marginAnalysis": "1-sentence calculation of target price & projected margin vs unit cost"
 }`;
 
-                    try {
-                        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
-                        const response = await fetch(endpoint, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                contents: [{ parts: [{ text: prompt }] }],
-                                tools: [{ google_search: {} }],
-                                generationConfig: { temperature: 0.0 }
-                            })
-                        });
+                    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(flashModel)}:generateContent?key=${encodeURIComponent(config.apiKey.trim())}`;
+                    const response = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            tools: [{ google_search: {} }],
+                            generationConfig: { temperature: 0.0 }
+                        })
+                    });
 
-                        if (!response.ok) {
-                            const errData = await response.json().catch(() => ({}));
-                            throw new Error(errData.error?.message || `HTTP ${response.status}`);
-                        }
-
-                        const data = await response.json();
-                        const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-
-                        if (jsonMatch) {
-                            const parsed = JSON.parse(jsonMatch[0]);
-                            item.competitors = {
-                                safeway: (typeof parsed.safeway === 'number' && parsed.safeway > 0) ? +parsed.safeway.toFixed(2) : null,
-                                walmart: (typeof parsed.walmart === 'number' && parsed.walmart > 0) ? +parsed.walmart.toFixed(2) : null,
-                                target: (typeof parsed.target === 'number' && parsed.target > 0) ? +parsed.target.toFixed(2) : null
-                            };
-                            item.promoNote = typeof parsed.promoNote === 'string' ? parsed.promoNote.trim() : '';
-
-                            const newAnalysis = analyzeItem(item);
-                            const newLowest = newAnalysis.lowestComp ? newAnalysis.lowestComp.price : null;
-                            if (oldLowest !== null && newLowest !== null) {
-                                item.dodDelta = +(newLowest - oldLowest).toFixed(2);
-                            } else {
-                                item.dodDelta = null;
-                            }
-                            item.lastChecked = `Checked ${nowTime}`;
-                            checkedCount++;
-                        }
-                    } catch (err) {
-                        showToast(`API Error on ${item.name}: ${err.message}`, 'error');
-                        break;
+                    if (!response.ok) {
+                        const errData = await response.json().catch(() => ({}));
+                        throw new Error(errData.error?.message || `HTTP ${response.status}`);
                     }
+
+                    const data = await response.json();
+                    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+
+                    if (jsonMatch) {
+                        const parsed = JSON.parse(jsonMatch[0]);
+                        item.competitors = {
+                            safeway: (typeof parsed.safeway === 'number' && parsed.safeway > 0) ? +parsed.safeway.toFixed(2) : null,
+                            walmart: (typeof parsed.walmart === 'number' && parsed.walmart > 0) ? +parsed.walmart.toFixed(2) : null,
+                            target: (typeof parsed.target === 'number' && parsed.target > 0) ? +parsed.target.toFixed(2) : null
+                        };
+                        item.promoNote = typeof parsed.promoNote === 'string' ? parsed.promoNote.trim() : '';
+                        item.marginAnalysis = typeof parsed.marginAnalysis === 'string' ? parsed.marginAnalysis.trim() : '';
+
+                        const newAnalysis = analyzeItem(item);
+                        const newLowest = newAnalysis.lowestComp ? newAnalysis.lowestComp.price : null;
+                        if (oldLowest !== null && newLowest !== null) {
+                            item.dodDelta = +(newLowest - oldLowest).toFixed(2);
+                        } else {
+                            item.dodDelta = null;
+                        }
+                        item.lastChecked = `Checked ${nowTime}`;
+                        checkedCount++;
+                    }
+                }
+
+                async function worker() {
+                    while (!abortedError) {
+                        const idx = cursor++;
+                        if (idx >= items.length) break;
+                        const item = items[idx];
+                        subText.textContent = `Checking (${flashModel}) Safeway, Walmart & Target in ZIP ${config.zipCode}: "${item.name} ${item.size}"...`;
+                        try {
+                            await processItem(item);
+                        } catch (err) {
+                            abortedError = { name: item.name, message: err.message };
+                            break;
+                        } finally {
+                            completedCount++;
+                            countBadge.textContent = `${Math.min(completedCount, items.length)} / ${items.length}`;
+                        }
+                    }
+                }
+
+                countBadge.textContent = `0 / ${items.length}`;
+                await Promise.all(Array.from({ length: concurrency }, () => worker()));
+                if (abortedError) {
+                    showToast(`API Error on ${abortedError.name}: ${abortedError.message}`, 'error');
                 }
 
                 saveCatalog();
@@ -2686,8 +2724,8 @@ Return ONLY valid JSON with no markdown fences:
             document.getElementById('geminiApiKeyInput').value = config.apiKey || '';
             document.getElementById('engineApiKeyInput').value = config.apiKey || '';
             document.getElementById('storeZipInput').value = config.zipCode || '96001';
-            document.getElementById('geminiModelSelect').value = config.model || 'gemini-4-hydrogen';
-            document.getElementById('engineModelBadge').textContent = config.model || 'gemini-4-hydrogen';
+            document.getElementById('geminiModelSelect').value = config.model || 'gemini-2.0-flash';
+            document.getElementById('engineModelBadge').textContent = config.model || 'gemini-2.0-flash';
             document.getElementById('defaultOffsetInput').value = config.defaultOffset ?? 0.04;
             document.getElementById('quickOffsetInput').value = config.defaultOffset ?? 0.04;
             document.getElementById('defaultMinMarginInput').value = config.defaultMinMargin ?? 35;
